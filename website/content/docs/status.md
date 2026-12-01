@@ -21,7 +21,7 @@ For **Maku product maturity, proven capabilities, and the v5 roadmap**, see [Mak
 - **Pinned Maku release on `main`:** Maku {{< maku-version >}} (`tooling/base/agent-factory/helm-values-configmap.yaml`).
 - **Default harness:** OpenCode since 2026-11-27 (OpenHands via `harness:openhands` or automatic fallback on Gemini/Vertex aliases).
 - **Served repositories:** `Smana/cloud-native-ref`, `Smana/ai-native-ref` (with loopback `maku-browser` screenshots), `Smana/runlore-kb`, `Smana/runlore`, and `Smana/image-gallery` (with loopback Postgres).
-- **Public model providers:** Z.ai (`agent-default`), Moonshot Kimi, Mistral, and keyless Vertex AI Gemini (`gemini-standard`, `gemini-light` on `gcp-0` via Workload Identity).
+- **Public model providers:** Z.ai (`agent-default`), Moonshot Kimi, Mistral, and keyless Vertex AI Gemini (`gemini-standard`, `gemini-light` on both `aws-0` via EKS Pod Identity + AWS→GCP Workload Identity Federation and `gcp-0` via GKE Workload Identity).
 - **Live unattended merge policies:** `docs-links` on `Smana/cloud-native-ref` only; all other policies run in `shadow`.
 - **Upkeep routines:** six starter `Routine` objects enabled in catalog (`routines.uiWrite: false`), inert until bound in GitOps.
 

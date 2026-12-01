@@ -51,6 +51,7 @@ class Agent(http.server.BaseHTTPRequestHandler):
         pass
 
 
+# Test helpers exercise the loopback-only sidecar without external network calls.
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

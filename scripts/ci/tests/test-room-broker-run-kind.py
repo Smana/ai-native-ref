@@ -57,7 +57,7 @@ model = values["runController"]["model"]
 checks["the runs call the model gateway release, by its name and namespace"] = (
     model["mode"] == "gateway" and model["gateway"]["service"] == gw_values["name"]
     and model["gateway"]["namespace"] == gw["metadata"]["namespace"])
-# Per cloud: gcp-0's gateway also serves the Gemini aliases (infrastructure/gcp-0/agent-gateway/model-gateway).
+# Per cloud: each cloud's gateway also serves the Gemini aliases (infrastructure/<cloud>/agent-gateway/model-gateway).
 def gateway_aliases(cloud):
     out = subprocess.run(["kustomize", "build", str(ROOT / f"infrastructure/{cloud}/agent-gateway/model-gateway")],
                          capture_output=True, text=True, check=True).stdout

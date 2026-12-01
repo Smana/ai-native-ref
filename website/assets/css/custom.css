@@ -79,6 +79,22 @@
   color: var(--cnref-stamp);
 }
 
+/* Keyboard focus on the stamp's links.
+ *
+ * The stamp sits last on the page, under a 1px slate border, in the smallest
+ * text this file styles (13px). A mouse user gets the link's hover colour, but
+ * a keyboard user tabbing off the footer previously had nothing but the
+ * browser's default focus ring — which the dark theme's near-black page
+ * background absorbs. Focus-visible keeps the ring out of the way for mouse
+ * clicks and shows it only when it means something. The outline reuses
+ * --cnref-link so it tracks both themes with the contrast already documented
+ * above; the 2px offset keeps it off the underline so both stay legible.
+ */
+.cnref-verified a:focus-visible {
+  outline: 2px solid var(--cnref-link);
+  outline-offset: 2px;
+}
+
 /* Diagram surface.
  *
  * drawio exports SVG with `background: transparent` and paints every label in

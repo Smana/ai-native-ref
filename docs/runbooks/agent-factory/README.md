@@ -73,6 +73,7 @@ Grouped by purpose; the number is the order they were written in.
 | [results-github-egress-drill-2026-11-27.md](results-github-egress-drill-2026-11-27.md) | Runbook 31 on gcp-0: the install window on three concurrent ANR runs, the close and its check, an ordinary task to a pull request, the alert noise gone on v0.57.2; the two defects session 1 found (LiteLLM's boot fetch, the logs rule's alignment) and their fixes | — (results) | — |
 | [32-workflow-comparison.md](32-workflow-comparison.md) | Procedure for a workflow comparison; none is running ([results](results-workflow-comparison-1.md)) | No | — |
 | [33-browser-verification.md](33-browser-verification.md) | Maku v0.56.0's browser and screenshots, live: each vision alias, a visual bug fixed and checked on both harnesses and both data classes, the room's gallery and the verdict's link, the URL and memory boundaries, an image in the request | Yes — scratch issues on the fenced cluster; D0 needs the owner's gateway token | ~3 h |
+| [34-aws-0-vertex-federation.md](34-aws-0-vertex-federation.md) | Gemini on Vertex AI from aws-0 with no key: the federation pool, the Pod Identity role, the `aws-creds` sidecar, one call and an hour of token refresh | Yes — Vertex calls on aws-0 (cents) | ~1.5 h |
 
 **Media**
 

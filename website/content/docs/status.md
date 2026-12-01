@@ -5,8 +5,8 @@ aliases:
 linkTitle: Status
 weight: 60
 description: "Active reference cluster, pinned Maku release, self-hosted serving posture, and live validation runbooks."
-activeCluster: gcp-0
-lastVerified: 2026-11-27
+activeCluster: aws-0
+lastVerified: 2026-12-01
 ---
 
 This page tracks the **reference deployment** on [Cloud Native Reference](https://cnref.ogenki.io/): which cluster currently owns intake, which Maku release is pinned on `main`, where self-hosted GPU serving stands, and where live validation logs live.
@@ -17,7 +17,7 @@ For **Maku product maturity, proven capabilities, and the v5 roadmap**, see [Mak
 
 ## Current deployment {#deployment}
 
-- **Active:** `gcp-0` (pinned in `.github/agent-factory.yaml`; `aws-0` stays ready to swap via [Day-2 operations]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}})).
+- **Active:** `aws-0` (pinned in `.github/agent-factory.yaml`; `gcp-0` stays ready to swap via [Day-2 operations]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}})).
 - **Pinned Maku release on `main`:** Maku {{< maku-version >}} (`tooling/base/agent-factory/helm-values-configmap.yaml`).
 - **Default harness:** OpenCode since 2026-11-27 (OpenHands via `harness:openhands` or automatic fallback on Gemini/Vertex aliases).
 - **Served repositories:** `Smana/cloud-native-ref`, `Smana/ai-native-ref` (with loopback `maku-browser` screenshots), `Smana/runlore-kb`, `Smana/runlore`, and `Smana/image-gallery` (with loopback Postgres).

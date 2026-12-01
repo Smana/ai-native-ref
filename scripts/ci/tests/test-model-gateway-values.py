@@ -153,9 +153,10 @@ aws_proxy = released("infrastructure/aws-0/agent-gateway/model-gateway", "model-
 side = [c for c in aws_proxy.get("sidecars", []) if c.get("name") == "aws-creds"]
 if len(side) != 1 or "@sha256:" not in side[0].get("image", "") \
         or not all(k in side[0] for k in ("resources", "readinessProbe", "livenessProbe")) \
+        or any((side[0].get(k) or {}).get("timeoutSeconds", 1) < 5 for k in ("readinessProbe", "livenessProbe")) \
         or side[0].get("securityContext", {}).get("readOnlyRootFilesystem") is not True \
         or side[0].get("securityContext", {}).get("capabilities") != {"drop": ["ALL"]}:
-    problems.append(f"M5: aws-0's aws-creds sidecar must be pinned by digest, with resources, both probes and a restricted context: {side}")
+    problems.append(f"M5: aws-0's aws-creds sidecar must be pinned by digest, with resources, both probes (timeoutSeconds >= 5) and a restricted context: {side}")
 if {"name": "AWS_REGION", "value": "${region}"} not in aws_proxy.get("env", []):
     problems.append("M5: aws-0's proxy must carry AWS_REGION (google-cloud-auth reads it before any URL)")
 # Base names no Gemini: the budgets' cost map prices every meter.prices row on every cluster.

@@ -51,14 +51,18 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           resources:
             requests: {cpu: 10m, memory: 32Mi}
-            limits: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 64Mi}
           # Exec, not httpGet: the server listens on loopback only, which kubelet cannot reach.
+          # http.client avoids urllib.request's ssl/email imports, and timeoutSeconds: 5 leaves
+          # margin above Kubernetes's 1s default under CPU limits.
           readinessProbe:
             exec:
-              command: ["/usr/bin/python3.11", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/healthz', timeout=2)"]
+              command: ["/usr/bin/python3.11", "-c", "import http.client, sys; c = http.client.HTTPConnection('127.0.0.1', 8099, timeout=2); c.request('GET', '/healthz'); sys.exit(0 if c.getresponse().status == 200 else 1)"]
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             exec:
-              command: ["/usr/bin/python3.11", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/healthz', timeout=2)"]
+              command: ["/usr/bin/python3.11", "-c", "import http.client, sys; c = http.client.HTTPConnection('127.0.0.1', 8099, timeout=2); c.request('GET', '/healthz'); sys.exit(0 if c.getresponse().status == 200 else 1)"]
             periodSeconds: 20
+            timeoutSeconds: 5
             failureThreshold: 3

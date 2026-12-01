@@ -49,7 +49,10 @@ kubectl -n agent-gateway get pod -l gateway.networking.k8s.io/gateway-name=model
 ```
 
 Expected: both keys set; the `EPI` `Synced` and `Ready`; one association; each proxy pod runs
-`agentgateway` and `aws-creds`, both ready.
+`agentgateway` and `aws-creds`, both ready. On a fresh cluster where `model-gateway` starts before
+Crossplane finishes creating the EKS Pod Identity association, pods created prior to the association
+will lack `AWS_CONTAINER_*` until recreated (`kubectl -n agent-gateway rollout restart deploy/model-gateway`
+once the `EPI` is `Ready`).
 
 ## 3. The sidecar, from inside the pod
 

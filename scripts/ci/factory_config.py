@@ -30,7 +30,7 @@ CATALOG_LABEL = "maku.ogenki.io/catalog"
 CATALOGUE = ("control", "defaults", "tiers", "templates", "caps", "budgets", "facts", "brief", "resume",
              "scoper", "loops", "harnessProfiles", "workflows", "roles", "outcomes", "mergeGuardrails", "evaluation",
              "mergeDefaults")
-REPOSITORY_KEYS = ("maintainers", "triggerLabel", "checks", "schedules", "workflow", "classAuthority", "privateCode")
+REPOSITORY_KEYS = ("maintainers", "triggerLabel", "checks", "schedules", "routines", "workflow", "classAuthority", "privateCode")
 # The Flux variables these files read, as placeholders the factory's parser accepts.
 PLACEHOLDERS = {"private_domain_name": "priv.example.test", "identity_provider_url": "https://auth.example.test"}
 
@@ -61,6 +61,30 @@ CATALOG_POLICIES = {
         "maxModifiedLines": 100,
         "maxPerDay": 2,
         "evidence": "standard",
+    },
+}
+
+# The six starter Routine specs in Maku's charts/agent-factory/templates/routines-catalog.yaml (enabled by default).
+_ROUTINE_BREAKER = {
+    "window": 10, "minSamples": 5, "minMergeRate": 0.25,
+    "maxConsecutiveClosed": 3, "maxConsecutiveFailures": 3,
+}
+CATALOG_ROUTINES = {
+    "dead-links": {
+        "description": "Fix dead links reported by the link-check oracle.",
+        "workflow": "quick", "dataClass": "public", "cooldown": "24h",
+        "maxCostUSD": 1, "maxOpenPRs": 1, "breaker": _ROUTINE_BREAKER,
+        "probe": {"kind": "dead-links", "maxFindings": 10, "requireConsecutive": 2},
+        "protectedPaths": [r"^\.github/agent-factory/"], "requires": ["oracleClass"],
+        "defaultPrompt": "Fix the dead external links listed below, updating or removing broken URLs while keeping documentation accurate. If no links can be verified or fixed cleanly, make no changes.",
+    },
+    "doc-drift": {
+        "description": "Keep documentation aligned with recent code and configuration changes.",
+        "workflow": "standard", "dataClass": "public", "cooldown": "24h",
+        "maxCostUSD": 2, "maxOpenPRs": 1, "breaker": _ROUTINE_BREAKER,
+        "probe": {"kind": "none"},
+        "protectedPaths": [r"^\.github/agent-factory/"],
+        "defaultPrompt": "Audit recent changes against the repository documentation and update stale references, flags, examples, or instructions in small, focused edits. If documentation is already accurate, make no changes and finish without opening a pull request.",
     },
 }
 
@@ -111,13 +135,23 @@ def chart_catalog(vals):
 
 
 def catalog_objects(vals):
-    """The catalog MergePolicy documents, labelled maku.ogenki.io/catalog: 'true' (MR1, MR2)."""
-    return [{
+    """The catalog MergePolicy and Routine documents, labelled maku.ogenki.io/catalog: 'true' (MR1, MR2)."""
+    objs = [{
         "apiVersion": "maku.ogenki.io/v1alpha1",
         "kind": "MergePolicy",
         "metadata": {"name": name, "namespace": "agent-system", "labels": {CATALOG_LABEL: "true"}},
         "spec": spec,
     } for name, spec in chart_catalog(vals).items()]
+    rcat = (vals.get("routines") or {}).get("catalog") or {}
+    if rcat.get("enabled", True):
+        exclude = set(rcat.get("exclude") or [])
+        objs += [{
+            "apiVersion": "maku.ogenki.io/v1alpha1",
+            "kind": "Routine",
+            "metadata": {"name": name, "namespace": "agent-system", "labels": {CATALOG_LABEL: "true"}},
+            "spec": yaml.safe_load(yaml.safe_dump(spec)),
+        } for name, spec in CATALOG_ROUTINES.items() if name not in exclude]
+    return objs
 
 
 def objects(root=ROOT, cloud=None, catalog=True):
@@ -136,8 +170,8 @@ def objects(root=ROOT, cloud=None, catalog=True):
                         if o.get("kind") == patch.get("kind") and o["metadata"]["name"] == patch["metadata"]["name"]:
                             objs[i] = _merge(o, patch)
     if catalog:
-        have = {o["metadata"]["name"] for o in objs if o.get("kind") == "MergePolicy"}
-        objs += [o for o in catalog_objects(values(root, cloud)) if o["metadata"]["name"] not in have]
+        have = {(o.get("kind"), o["metadata"]["name"]) for o in objs}
+        objs += [o for o in catalog_objects(values(root, cloud)) if (o.get("kind"), o["metadata"]["name"]) not in have]
     return objs
 
 
@@ -275,8 +309,8 @@ def render(cloud, manifests, out):
     vals = values(ROOT, cloud)
     (out / "config.yaml").write_text(substitute(yaml.safe_dump(vals["maku-factory"]["config"], allow_unicode=True), cloud))
     docs = _docs(pathlib.Path(manifests))
-    have = {d["metadata"]["name"] for d in docs if d.get("kind") == "MergePolicy"}
-    docs += [o for o in catalog_objects(vals) if o["metadata"]["name"] not in have]
+    have = {(d.get("kind"), d["metadata"]["name"]) for d in docs}
+    docs += [o for o in catalog_objects(vals) if (o.get("kind"), o["metadata"]["name"]) not in have]
     (out / "manifests.yaml").write_text(substitute(yaml.safe_dump_all(docs, allow_unicode=True), cloud))
     # Each custom role's brief, where the chart projects it beside config.yaml (maku-factory.roleBriefs).
     briefs = vals["maku-factory"].get("roleBriefs") or {}

@@ -112,21 +112,33 @@ def check_cloud(cloud):
     checks[f"{cloud}: the webhook key file is the one the broker's whole-Secret mount holds"] = bool(hook) and hook[
         "secretFile"].startswith("/etc/room-broker/webhooks/slack-app/")
 
-    # D14's two switches: each is optional, and when one side is on the other must be able to answer.
-    decide = broker["human"].get("slackDecide")
-    checks[f"{cloud}: human.slackDecide, when set, names the sponsored principal and the App's team"] = decide is None or (
-        decide["principal"] == principal["name"] and decide["teamID"] == app["teamID"])
-    checks[f"{cloud}: every channel's approvals, when set, is a bool"] = all(
-        isinstance(c.get("approvals", False), bool) for c in app["channels"].values())
-    draws_cards = any(c.get("approvals") for c in app["channels"].values())
-    checks[f"{cloud}: a channel drawing cards has room.waiting_for_human in the broker's webhook list"] = not draws_cards or (
-        hook is not None and "room.waiting_for_human" in hook["events"])
-    # The broker's switch is the authority and must be on before any card offers a button (Maku
-    # docs/slack.md): without it the decide route is a 404 and every press says the factory is unreachable.
-    checks[f"{cloud}: a channel drawing cards has human.slackDecide on the broker"] = not draws_cards or decide is not None
-    checks.update(test_intent_actions_need_their_broker_route(
-        cloud, broker, app["channels"], principal["name"], app["teamID"],
-        require_routes=(cloud in INTENT_ACTION_CLOUDS)))
+    # D14 / Slack v5: either native human.chat.providers.slack or legacy human.slack* routes.
+    chat_slack = ((broker["human"].get("chat") or {}).get("providers") or {}).get("slack")
+    if chat_slack is not None:
+        checks[f"{cloud}: human.chat.providers.slack is enabled and names the sponsored principal and team"] = (
+            chat_slack.get("enabled") is True
+            and chat_slack.get("principal") == principal["name"]
+            and chat_slack.get("workspaceID") == app["teamID"])
+        checks[f"{cloud}: every channel's approvals, when set, is a bool"] = all(
+            isinstance(c.get("approvals", False), bool) for c in app["channels"].values())
+        draws_cards = any(c.get("approvals") for c in app["channels"].values())
+        checks[f"{cloud}: a channel drawing cards has room.waiting_for_human in the broker's webhook list"] = not draws_cards or (
+            hook is not None and "room.waiting_for_human" in hook["events"])
+    else:
+        decide = broker["human"].get("slackDecide")
+        checks[f"{cloud}: human.slackDecide, when set, names the sponsored principal and the App's team"] = decide is None or (
+            decide["principal"] == principal["name"] and decide["teamID"] == app["teamID"])
+        checks[f"{cloud}: every channel's approvals, when set, is a bool"] = all(
+            isinstance(c.get("approvals", False), bool) for c in app["channels"].values())
+        draws_cards = any(c.get("approvals") for c in app["channels"].values())
+        checks[f"{cloud}: a channel drawing cards has room.waiting_for_human in the broker's webhook list"] = not draws_cards or (
+            hook is not None and "room.waiting_for_human" in hook["events"])
+        # The broker's switch is the authority and must be on before any card offers a button (Maku
+        # docs/slack.md): without it the decide route is a 404 and every press says the factory is unreachable.
+        checks[f"{cloud}: a channel drawing cards has human.slackDecide on the broker"] = not draws_cards or decide is not None
+        checks.update(test_intent_actions_need_their_broker_route(
+            cloud, broker, app["channels"], principal["name"], app["teamID"],
+            require_routes=(cloud in INTENT_ACTION_CLOUDS)))
 
     # the cluster applies the App, from its own cloud's directory, after the siblings it calls
     cluster = ROOT / f"clusters/{cloud}-agent-platform"

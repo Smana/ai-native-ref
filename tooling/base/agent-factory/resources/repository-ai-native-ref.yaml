@@ -24,17 +24,18 @@ spec:
   # Harness screenshots (Maku v0.56.0): implementer and tester runs get a loopback-only headless
   # browser to check the website they change, and every screenshot shows in the room. Ten a run.
   screenshots: {enabled: true, roles: [implementer, tester], maxScreenshots: 10}
-  schedules:
-    # dead-links' intake here (MC6, F3): what two nightly runs of this repository's
-    # dead-links.yaml agree on. Inert only if the class is off (MC14). The name keys every
-    # task it starts and is unique across repositories (the factory's strict parse refuses
-    # a second `dead-links`, the host's).
-    - name: ai-native-ref-dead-links
+  # Upkeep routines (replacing deprecated spec.schedules): dead-links opens draft PRs from the
+  # dead-links.yaml oracle; doc-drift opens proposals weekly without auto-merging.
+  routines:
+    - name: dead-links
+      mode: draft
       cron: "15 7 * * *"  # after the 04:41 scan; the host's slot is 07:00
-      class: dead-links
-      probe: dead-links
-      workflow: quick
-      text: Fix the dead external links listed below.
+      oracleClass: dead-links
+      maxCostUSD: 1
+    - name: doc-drift
+      mode: propose
+      cron: "30 7 * * 1"
+      maxCostUSD: 1
   merge:
     # The `main` ruleset's 2 contexts (app 15368): `gh api repos/Smana/ai-native-ref/rulesets/25225244`.
     # ci.yaml runs both on push to main too; TruffleHog is a step of `lint`.

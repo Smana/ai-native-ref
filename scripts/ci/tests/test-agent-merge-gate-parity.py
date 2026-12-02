@@ -61,8 +61,13 @@ own_dead = (own.get("classes") or {}).get("dead-links")
 if own_dead is None:
     fails.append("Smana/ai-native-ref declares no dead-links class")
 else:
-    if not any(s.get("class") == "dead-links" for s in own.get("schedules") or []):
-        fails.append("Smana/ai-native-ref: dead-links has no schedule (MC6)")
+    has_dead_links_intake = (
+        any(s.get("class") == "dead-links" for s in own.get("schedules") or [])
+        or any(r.get("name") == "dead-links" and r.get("oracleClass") == "dead-links" and r.get("mode") != "disabled"
+               for r in own.get("routines") or [])
+    )
+    if not has_dead_links_intake:
+        fails.append("Smana/ai-native-ref: dead-links has no schedule or routine binding (MC6)")
     if "monitor" not in own_dead:
         fails.append("Smana/ai-native-ref: dead-links has no monitor (L16)")
 

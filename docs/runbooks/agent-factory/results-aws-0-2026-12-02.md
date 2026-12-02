@@ -1,5 +1,7 @@
 # Live validation results — `aws-0`, 2026-12-02 (Maku `v0.59.0-rc.1` → `v0.59.0-rc.3`)
 
+> See also the Maku status page, <https://maku.build/docs/status/>, which promotes these proofs to live.
+
 ## Scope & cluster state
 
 - **Cluster:** `aws-0` (EKS `eu-west-3`, gVisor sandboxes, CNPG Postgres, VictoriaMetrics `:8428`, Cilium default-deny egress, ZITADEL OIDC + `rooms-oauth2-proxy`, Slack Hardened Events API `transport: events`).

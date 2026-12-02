@@ -449,3 +449,4 @@ controller's recreate is then refused:
 Recovery: a new run on the same branch (`task agent:run -- … --branch agent/<id>`); a factory run
 resumes on its own ([runbook 10](10-disruption.md)). F12 (above) is the exception seen on a run with a
 `roomRef`.
+<!-- rc2-plan-first-drill -->

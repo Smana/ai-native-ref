@@ -7,7 +7,7 @@ description: "How ai-native-ref deploys Maku via the agent-platform Flux umbrell
 lastVerified: 2026-11-27
 ---
 
-This repository deploys [Maku](https://maku.ogenki.io/) on [Cloud Native Reference](https://cnref.ogenki.io/) as the `agent-platform` Flux umbrella (`clusters/aws-0-agent-platform/` and `clusters/gcp-0-agent-platform/`). For Maku's product guides, installation on any Kubernetes cluster, user guide, architecture, and reference, see [maku.ogenki.io](https://maku.ogenki.io/) — [Quickstart]({{< maku "get-started/quickstart/" >}}), [User guide]({{< maku "guide/" >}}), [Install]({{< maku "install/" >}}), and [Operate]({{< maku "operate/" >}}).
+This repository deploys [Maku](https://maku.build/) on [Cloud Native Reference](https://cnref.ogenki.io/) as the `agent-platform` Flux umbrella (`clusters/aws-0-agent-platform/` and `clusters/gcp-0-agent-platform/`). For Maku's product guides, installation on any Kubernetes cluster, user guide, architecture, and reference, see [maku.ogenki.io](https://maku.build/) — [Quickstart]({{< maku "get-started/quickstart/" >}}), [User guide]({{< maku "guide/" >}}), [Install]({{< maku "install/" >}}), and [Operate]({{< maku "operate/" >}}).
 
 ## Host seams pinned here {#seams}
 

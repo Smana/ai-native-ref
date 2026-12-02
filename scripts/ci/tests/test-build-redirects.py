@@ -49,20 +49,20 @@ class TestBuildRedirects(unittest.TestCase):
     def test_generates_noindex_canonical_refresh_stub(self):
         rc, out, gen = self._run(
             '- from: /docs/use/guide/\n'
-            '  to: https://maku.ogenki.io/docs/guide/\n'
+            '  to: https://maku.build/docs/guide/\n'
         )
         self.assertEqual(rc, 0, out)
         self.assertIn("docs/use/guide/index.html", gen)
         html = gen["docs/use/guide/index.html"]
         self.assertIn('<meta name="robots" content="noindex">', html)
-        self.assertIn('<link rel="canonical" href="https://maku.ogenki.io/docs/guide/">', html)
-        self.assertIn('<meta http-equiv="refresh" content="0; url=https://maku.ogenki.io/docs/guide/">', html)
-        self.assertIn('href="https://maku.ogenki.io/docs/guide/"', html)
+        self.assertIn('<link rel="canonical" href="https://maku.build/docs/guide/">', html)
+        self.assertIn('<meta http-equiv="refresh" content="0; url=https://maku.build/docs/guide/">', html)
+        self.assertIn('href="https://maku.build/docs/guide/"', html)
 
     def test_refuses_collision_with_existing_live_page(self):
         rc, out, _ = self._run(
             '- from: /docs/serving/\n'
-            '  to: https://maku.ogenki.io/docs/concepts/\n',
+            '  to: https://maku.build/docs/concepts/\n',
             existing_files=["docs/serving/index.html"],
         )
         self.assertNotEqual(rc, 0)
@@ -71,9 +71,9 @@ class TestBuildRedirects(unittest.TestCase):
     def test_refuses_duplicate_from_paths(self):
         rc, out, _ = self._run(
             '- from: /docs/use/guide/\n'
-            '  to: https://maku.ogenki.io/docs/guide/\n'
+            '  to: https://maku.build/docs/guide/\n'
             '- from: docs/use/guide\n'
-            '  to: https://maku.ogenki.io/docs/guide/\n'
+            '  to: https://maku.build/docs/guide/\n'
         )
         self.assertNotEqual(rc, 0)
         self.assertIn("duplicate", out.lower())
@@ -84,11 +84,11 @@ class TestBuildRedirects(unittest.TestCase):
             '  to: https://evil.example/docs/foo/\n'
         )
         self.assertNotEqual(rc1, 0)
-        self.assertIn("maku.ogenki.io", out1)
+        self.assertIn("maku.build", out1)
 
         rc2, out2, _ = self._run(
             '- from: /docs/../../etc/passwd\n'
-            '  to: https://maku.ogenki.io/docs/guide/\n'
+            '  to: https://maku.build/docs/guide/\n'
         )
         self.assertNotEqual(rc2, 0)
         self.assertIn("invalid", out2.lower())
@@ -96,7 +96,7 @@ class TestBuildRedirects(unittest.TestCase):
     def test_escapes_html_in_target_url(self):
         rc, out, gen = self._run(
             '- from: /docs/use/guide/\n'
-            '  to: "https://maku.ogenki.io/docs/guide/?a=1&b=2"\n'
+            '  to: "https://maku.build/docs/guide/?a=1&b=2"\n'
         )
         self.assertEqual(rc, 0, out)
         html = gen["docs/use/guide/index.html"]

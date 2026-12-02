@@ -1,17 +1,17 @@
 # ai-native-ref
 
 This repository deploys self-hosted open-weights GPU model serving (`llm-platform` + `ai-gateway`)
-and the GitOps reference deployment of [Maku](https://maku.ogenki.io/) (`agent-platform`) onto
+and the GitOps reference deployment of [Maku](https://maku.build/) (`agent-platform`) onto
 [Cloud Native Reference](https://github.com/Smana/cloud-native-ref). It ships the Flux manifests,
 admission and network policies, merge-gate resources, alerts, dashboards, live validation runbooks,
 and reference site ([airef.ogenki.io](https://airef.ogenki.io/)).
 
 > [!TIP]
-> **Maku product docs & interactive demo live at [maku.ogenki.io](https://maku.ogenki.io/).**
+> **Maku product docs & interactive demo live at [maku.build](https://maku.build/).**
 > Looking to run Maku standalone on your laptop or your own Kubernetes cluster? Start with the
-> [15-minute quickstart](https://maku.ogenki.io/docs/get-started/quickstart/), the
-> [12-chapter user guide](https://maku.ogenki.io/docs/guide/), or the
-> [Tier-1 Pilot guide](https://maku.ogenki.io/docs/get-started/pilot/).
+> [15-minute quickstart](https://maku.build/docs/get-started/quickstart/), the
+> [12-chapter user guide](https://maku.build/docs/guide/), or the
+> [Tier-1 Pilot guide](https://maku.build/docs/get-started/pilot/).
 
 ## What lives here
 
@@ -24,14 +24,14 @@ and reference site ([airef.ogenki.io](https://airef.ogenki.io/)).
 
 ## Try it
 
-- [Maku laptop quickstart (15 min)](https://maku.ogenki.io/docs/get-started/quickstart/) — run Maku locally on kind or k3d from a labelled issue to a pull request.
+- [Maku laptop quickstart (15 min)](https://maku.build/docs/get-started/quickstart/) — run Maku locally on kind or k3d from a labelled issue to a pull request.
 - [Model serving on Cloud Native Ref](https://airef.ogenki.io/docs/serving/) — deploy open-weights vLLM models behind Envoy AI Gateway.
 - [Maku on Cloud Native Ref](https://airef.ogenki.io/docs/maku-deployment/) — inspect the pinned host seams, active policies, and Day-2 procedures.
 
 ## Status
 
 Active reference cluster, pinned Maku release, and serving status live on the
-[reference status page](https://airef.ogenki.io/docs/status/). Maku product maturity and the v5 roadmap live on [maku.ogenki.io/docs/status/](https://maku.ogenki.io/docs/status/).
+[reference status page](https://airef.ogenki.io/docs/status/). Maku product maturity and the v5 roadmap live on [maku.build/docs/status/](https://maku.build/docs/status/).
 
 ## Repository layout
 

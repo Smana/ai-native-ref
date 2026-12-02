@@ -10,9 +10,9 @@ lastVerified: 2026-11-27
 diataxis: tutorial
 ---
 
-Two halves, one GitOps artifact for [Cloud Native Reference](https://cnref.ogenki.io/). **Model serving** runs open-weights vLLM models on cluster GPUs behind Envoy AI Gateway (`ai-gateway` + `llm-platform`). **Maku on Cloud Native Ref** deploys the standalone [Maku](https://maku.ogenki.io/) coding-agent factory (`agent-platform`) wired to this host's ZITADEL, CloudNativePG, Cilium, OpenBao, and Victoria stack.
+Two halves, one GitOps artifact for [Cloud Native Reference](https://cnref.ogenki.io/). **Model serving** runs open-weights vLLM models on cluster GPUs behind Envoy AI Gateway (`ai-gateway` + `llm-platform`). **Maku on Cloud Native Ref** deploys the standalone [Maku](https://maku.build/) coding-agent factory (`agent-platform`) wired to this host's ZITADEL, CloudNativePG, Cilium, OpenBao, and Victoria stack.
 
-Looking to run Maku on your laptop or your own Kubernetes cluster without Cloud Native Reference? Start on [maku.ogenki.io](https://maku.ogenki.io/): [Laptop quickstart (15 min)]({{< maku "get-started/quickstart/" >}}) · [Tier-1 Pilot]({{< maku "get-started/pilot/" >}}) · [Install on Kubernetes]({{< maku "install/" >}}).
+Looking to run Maku on your laptop or your own Kubernetes cluster without Cloud Native Reference? Start on [maku.ogenki.io](https://maku.build/): [Laptop quickstart (15 min)]({{< maku "get-started/quickstart/" >}}) · [Tier-1 Pilot]({{< maku "get-started/pilot/" >}}) · [Install on Kubernetes]({{< maku "install/" >}}).
 
 ![The AI Platform in one view: on the serving side, developers and coding clients reach ai-gateway over the tailnet to vLLM models on L4 GPUs scaled by KEDA; on the agents side, Maku runs sandboxed gVisor agents through model-gateway and rooms on maku-broker. Both halves export telemetry to the Victoria stack and Grafana](/images/diagrams/ai-platform-1.svg)
 

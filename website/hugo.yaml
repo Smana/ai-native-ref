@@ -41,7 +41,7 @@ menu:
       weight: 5
     - name: Maku ↗
       weight: 6
-      url: "https://maku.ogenki.io/"
+      url: "https://maku.build/"
     # Cross-site link (split design §5): a relref cannot reach the host site, so the S4 link
     # check fetches it after each deploy.
     - name: Cloud Native Ref ↗

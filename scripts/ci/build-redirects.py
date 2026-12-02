@@ -3,7 +3,7 @@
 
 Runs after `hugo --gc --minify` so redirect pages stay completely out of Hextra's
 sidebar, FlexSearch index, and sitemap.xml. Refuses any collision with a live
-Hugo-generated page, duplicate `from` entries, path traversal, or non-maku.ogenki.io
+Hugo-generated page, duplicate `from` entries, path traversal, or non-maku.build
 targets.
 
 Usage:
@@ -18,7 +18,7 @@ import sys
 import urllib.error
 import urllib.request
 
-ALLOWED_PREFIX = "https://maku.ogenki.io/"
+ALLOWED_PREFIX = "https://maku.build/"
 SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 TEMPLATE = """<!doctype html>
@@ -155,7 +155,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--verify-live",
         action="store_true",
-        help="Verify every unique redirect target returns HTTP 200 on live maku.ogenki.io",
+        help="Verify every unique redirect target returns HTTP 200 on live maku.build",
     )
     args = parser.parse_args(argv[1:])
 
@@ -173,7 +173,7 @@ def main(argv: list[str]) -> int:
             for item in failures:
                 print(f"  {item}", file=sys.stderr)
             return 1
-        print(f"==> Live check: {len({to for _, to in entries})} unique maku.ogenki.io targets returned HTTP 200.")
+        print(f"==> Live check: {len({to for _, to in entries})} unique maku.build targets returned HTTP 200.")
 
     if args.public is not None:
         try:

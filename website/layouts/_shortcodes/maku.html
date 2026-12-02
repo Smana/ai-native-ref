@@ -1,6 +1,6 @@
-{{- /* Builds a canonical documentation URL on https://maku.ogenki.io/docs/.
+{{- /* Builds a canonical documentation URL on https://maku.build/docs/.
      Accepts paths with or without a leading `/` or `docs/` prefix (e.g. `install/gateway/` or `docs/install/gateway/`). */ -}}
 {{- $target := strings.TrimPrefix "/" (.Get 0 | default "") -}}
 {{- $target = strings.TrimPrefix "docs/" $target -}}
 {{- if not $target -}}{{- errorf "maku shortcode: missing path argument (%s)" .Position -}}{{- end -}}
-{{- printf "https://maku.ogenki.io/docs/%s" $target -}}
+{{- printf "https://maku.build/docs/%s" $target -}}

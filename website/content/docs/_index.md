@@ -7,7 +7,7 @@ lastVerified: 2026-11-27
 
 This site documents `Smana/ai-native-ref`: the manifests the host's three umbrella Kustomizations (`ai-gateway`, `llm-platform`, `agent-platform`) deploy onto [Cloud Native Reference](https://cnref.ogenki.io/).
 
-For Maku's product documentation — laptop quickstart, 12-chapter user guide, architecture, Kubernetes install seams, operations, reference, and product ADRs — visit **[maku.ogenki.io](https://maku.ogenki.io/)**.
+For Maku's product documentation — laptop quickstart, 12-chapter user guide, architecture, Kubernetes install seams, operations, reference, and product ADRs — visit **[maku.ogenki.io](https://maku.build/)**.
 
 {{< cards >}}
   {{< card link="serving/" title="Model serving" icon="chip" subtitle="vLLM on L4 spot GPUs, KEDA autoscaling, Envoy AI Gateway, Semantic Router, coding clients, and telemetry." >}}

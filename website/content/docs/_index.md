@@ -16,3 +16,4 @@ For Maku's product documentation — laptop quickstart, 12-chapter user guide, a
   {{< card link="decisions/" title="Decisions" icon="scale" subtitle="The 7 serving and host-deployment ADRs (Maku product ADRs live on maku.ogenki.io)." >}}
   {{< card link="status/" title="Reference deployment status" icon="map" subtitle="Active cluster, pinned Maku release, serving status, and live validation runbooks." >}}
 {{< /cards >}}
+<!-- rc2-drill-proof -->

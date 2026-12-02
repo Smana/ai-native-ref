@@ -35,3 +35,9 @@ spec:
       allowedFiles: ['^incidents/[^/]+\.md$']
       companionFiles: ['^index\.md$', '^log\.md$']
       requiredLabel: ready-to-merge
+  # Upkeep routines: kb-gaps drafts one entry per run from the oldest uncovered `knowledge-gap:` issue
+  # runlore[bot] filed (chart catalog, `issues` probe); weekly, Monday 07:00 UTC.
+  routines:
+    - name: kb-gaps
+      mode: pr
+      cron: "0 7 * * 1"

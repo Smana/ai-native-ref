@@ -14,6 +14,10 @@ spec:
   triggerLabel: factory/ready
   workflow:
     default: standard
+    # A failed task waits with a deeper-run offer, and a plan is not held for approval: the drill
+    # runs through without a stop.
+    stepUp: ask
+    planGate: auto
   merge:
     # The CI workflow's two jobs, one per stack.
     requiredChecks: [node, java]

@@ -21,9 +21,9 @@ data:
       enabled: true
       image:
         repository: ghcr.io/smana/maku-factory
-        # maku v0.58.1, the chart's appVersion.
+        # maku v0.59.0-rc.1, the chart's appVersion.
         # renovate: datasource=docker depName=ghcr.io/smana/maku-factory
-        tag: "v0.58.1@sha256:873356a766261259b2865c90a908d1895d5b586bf28392c16f52f88e6b86e625"
+        tag: "v0.59.0-rc.1@sha256:07b8d66a32cd4a59f89366add29790ca3e6c0bcc3f85cd43bf4ed364be02c397"
       # Each custom role's brief (Factory.spec.roles, resources/factory.yaml), projected at
       # /etc/agent-factory/config/roles/<file>. A brief is text the role's run reads: no credential,
       # no host name.
@@ -87,6 +87,11 @@ data:
         # approval grants, which no policy here asks for (no requiresApproval). The central config stays
         # the only merge authority: no repository sets classAuthority: repository.
         policyManagement: {stage: manage}
+        # Stage H1 untrusted-input hardening in audit mode: classifies Task.status.inputTrust,
+        # stamps agents.ogenki.io/canary on AgentRun pods, and records output_shadowed events
+        # without blocking any run or write.
+        hardening:
+          mode: audit
         # The catalogue (workflows, control, defaults, triage, tiers, templates, caps, facts,
         # brief, budgets, resume, loops, meter.prices) is the Factory, and the repositories with their
         # classes and merge rules are the Repository and MergePolicy objects, in resources/ beside this

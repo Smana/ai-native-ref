@@ -137,6 +137,8 @@ spec:
     # perPerson.dailyTokens): v0.25.0 ignores one, a later release refuses it.
     factoryDailyUSD: 42.50
     humanDailyUSD: 8.50
+    # Caps daily spend of scheduled upkeep routines under system:upkeep.
+    upkeepDailyUSD: 2.00
     # Per-person caps in shadow (D8): counted as budget-principal-shadow{principal}, never refused.
     # Each person's day is humanDailyUSD: perPerson.dailyUSD is unset.
     perPerson: {enabled: true}

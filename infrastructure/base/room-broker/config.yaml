@@ -43,6 +43,10 @@ factoryURL: http://agent-factory.agent-system.svc.cluster.local:8082
 # read with the factory's own key. They change no class: a maintainer's pull request does. Operators
 # approve a promotion exception below the evidence minimum.
 policyManagement: {stage: manage, operators: [Smana]}
+# Repository lessons (Maku teach-first learning): stored in the rooms database, served on
+# /learning and /api/lessons, and recalled into run briefs.
+learning:
+  enabled: true
 # The hop stays plain HTTP, as it was. Maku v0.33.0 requires that to be stated (it forwards each human's token
 # here); TLS follows in its own change.
 factoryInsecure: true

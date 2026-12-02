@@ -1,6 +1,7 @@
 # factory-slack-app's config (agent-platform docs/slack.md), strictly decoded, Flux-substituted.
 # Every file is a whole-Secret mount of deployment.yaml, re-read at use except botUserIDFile.
-signingSecretFile: /etc/factory-slack-app/slack/signing-secret
+# Hardened Events API (Slack v5): room-broker verifies every Slack signature; maku-slack holds no signing secret.
+transport: events
 botTokenFile: /etc/factory-slack-app/slack/bot-token
 botUserIDFile: /etc/factory-slack-app/slack/bot-user-id
 webhookKeyFile: /etc/factory-slack-app/webhook/signing-key

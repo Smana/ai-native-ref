@@ -43,7 +43,7 @@ def minus_switches(cfg):
     human.slackAnswer)."""
     out = {k: v for k, v in cfg.items() if k != "webhooks"}
     out["human"] = {k: v for k, v in out["human"].items()
-                    if k not in ("mcp", "slackLink", "intake", "roomActs", "slackDecide", "slackStop", "slackRetry",
+                    if k not in ("mcp", "chat", "slackLink", "intake", "roomActs", "slackDecide", "slackStop", "slackRetry",
                                  "slackAnswer")}
     return out
 

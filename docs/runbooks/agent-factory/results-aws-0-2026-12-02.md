@@ -1,5 +1,6 @@
 # Live validation results — `aws-0`, 2026-12-02 (Maku `v0.59.0-rc.1` → `v0.59.0-rc.3`)
 
+> Summarised on the public status page: <https://maku.build/docs/status/>.
 > See also the Maku status page, <https://maku.build/docs/status/>, which promotes these proofs to live.
 
 ## Scope & cluster state

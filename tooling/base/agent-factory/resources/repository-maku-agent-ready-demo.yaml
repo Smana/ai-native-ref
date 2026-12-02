@@ -1,0 +1,30 @@
+# The sixth repository, Smana/maku-agent-ready-demo (public, default branch main): a Node module and a
+# Java module (Maven wrapper), with one .github/agent-checks.yaml running both stacks' checks. It is
+# the live drill for the npm, node and maven check-egress profiles and for runtime.size. Its fence
+# names aws-0.
+apiVersion: maku.ogenki.io/v1alpha1
+kind: Repository
+metadata:
+  name: maku-agent-ready-demo
+  namespace: agent-system
+spec:
+  factoryRef: ${cluster_name}
+  repository: Smana/maku-agent-ready-demo
+  maintainers: [Smana]
+  triggerLabel: factory/ready
+  workflow:
+    default: standard
+  merge:
+    # The CI workflow's two jobs, one per stack.
+    requiredChecks: [node, java]
+    verifyChecks: [node, java]
+    # No separate secret-scan job: a red node job is what escalates a red head.
+    leakScanCheck: node
+  # npm ci reaches registry.npmjs.org, mise installs Node from nodejs.org, and ./mvnw fetches Maven
+  # and the dependencies from Maven Central.
+  checks: {egress: [npm, node, maven]}
+  # Two toolchains (Node and a JDK) and a Maven build: 4 CPU and 8 GiB.
+  runtime:
+    size: medium
+  # No binding: the chart's catalog policies are evaluated in shadow, so every merge stays a
+  # maintainer's.

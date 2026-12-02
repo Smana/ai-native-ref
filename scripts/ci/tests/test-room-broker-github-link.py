@@ -33,7 +33,7 @@ import room_broker_chart  # noqa: E402
 
 SECRET = "room-broker-github-link"  # pragma: allowlist secret
 READER = "zitadel-reader"  # any Secret, volume or mount naming it is the reader reappearing
-SKIP_AUTH = {"GET=^/\\.well-known/maku$", "GET=^/link/github/callback$"}
+SKIP_AUTH = {"GET=^/\\.well-known/maku$", "GET=^/link/github/callback$", "GET=^/assets/"}
 CLOUDS = ("aws-0", "gcp-0")
 
 

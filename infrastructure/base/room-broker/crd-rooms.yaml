@@ -1,5 +1,5 @@
 # Vendored from Smana/maku (ruling P16): the release asset since the merge wave.
-# Source: the crd-rooms.yaml asset of maku v0.59.0-rc.3, the maku-broker pin.
+# Source: the crd-rooms.yaml asset of maku v0.59.0, the maku-broker pin.
 # Refresh with every maku pin: gh release download <tag> --repo Smana/maku --pattern crd-rooms.yaml,
 # then restore the labels and annotations below. They hand the CRD to Helm's agent-factory-crds
 # release (tooling/base/agent-factory/crds), which renders the same CRD, so Flux sets them before
@@ -126,14 +126,15 @@ spec:
                   this list.
                 items:
                   description: |-
-                    Member is a principal admitted to the room, with a role and the approver flag: a human, or a
-                    sponsored principal the factory makes a watcher of its task's room (factory interfaces F4).
+                    Member is a principal admitted to the room, with a role and the approver flag: a human, a
+                    sponsored principal the factory makes a watcher of its task's room (factory interfaces F4), or a
+                    GitHub login the factory lists as an approver (GitHubMemberPrefix).
                   properties:
                     approver:
                       type: boolean
                     principal:
                       maxLength: 261
-                      pattern: ^(human|system):[A-Za-z0-9@._-]+$
+                      pattern: ^((human|system):[A-Za-z0-9@._-]+|github:[A-Za-z0-9][A-Za-z0-9-]{0,38})$
                       type: string
                     role:
                       description: 'Cumulative: watcher < collaborator < owner (§1).'
@@ -151,6 +152,10 @@ spec:
                       or an approver'
                     rule: '!self.principal.startsWith(''system:'') || (self.role ==
                       ''watcher'' && !(has(self.approver) && self.approver))'
+                  - message: 'a github member is only an approver: role watcher, approver
+                      true'
+                    rule: '!self.principal.startsWith(''github:'') || (self.role ==
+                      ''watcher'' && has(self.approver) && self.approver)'
                 maxItems: 20
                 type: array
                 x-kubernetes-list-map-keys:

@@ -44,6 +44,10 @@ spec:
     # add up with theirs: network-policy.yaml stays the broker's own.
     networkPolicies:
       mode: kubernetes
+      kubernetes:
+        metricsFrom:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}
+            podSelector: {matchLabels: {app.kubernetes.io/name: vmagent}}
     # Repository lessons (Maku teach-first learning): matches config.yaml's learning.enabled.
     learning:
       enabled: true

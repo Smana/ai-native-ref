@@ -36,7 +36,7 @@ def tls_context():
 
 
 def glm_usd(tokens_in, cached, out):
-    # tokens_in includes the cached ones, as the gateway's `input` includes `cached_input`.
+    # tokens_in includes the cached ones, as the gateway's `input` includes `input_cache_read`.
     return round(((tokens_in - cached) * GLM["in"] + cached * GLM["cached"] + out * GLM["out"]) / 1e6, 4)
 
 
@@ -63,14 +63,14 @@ def exec_log_usage(text):
 
 def vm_query(run_ids, window_min):
     runs = "|".join(run_ids)
-    return ('sum by (gen_ai_token_type) (increase(gen_ai_client_token_usage_sum{'
+    return ('sum by (gen_ai_token_type) (increase(agentgateway_gen_ai_client_token_usage_sum{job="model-gateway", namespace="agent-gateway", '
             f'ar_agent=~"system:serviceaccount:agents:run-({runs})", '
-            f'gen_ai_token_type=~"input|cached_input|output"}}[{window_min}m]))')
+            f'gen_ai_token_type=~"input|input_cache_read|output"}}[{window_min}m]))')
 
 
 def vm_tokens(resp):
     by = {s["metric"].get("gen_ai_token_type"): float(s["value"][1]) for s in resp["data"]["result"]}
-    return int(by.get("input", 0)), int(by.get("cached_input", 0)), int(by.get("output", 0))
+    return int(by.get("input", 0)), int(by.get("input_cache_read", 0)), int(by.get("output", 0))
 
 
 def _ts(s):

@@ -15,6 +15,7 @@ resources:
   - sqlinstance.yaml
   - network-policy-cnpg.yaml
   - vmservicescrape.yaml
+  - vmpodscrape-run-path.yaml
   - externalsecret-rooms-proxy.yaml
   - externalsecret-roomctl.yaml
   - oauth2-proxy.yaml

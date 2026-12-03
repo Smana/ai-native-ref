@@ -1,5 +1,7 @@
 # Live results — `aws-0`, 2026-12-02/03: self-improving SRE loop, gap leg (Maku `v0.59.0`, RunLore `0.20.0`)
 
+[maku.build/docs/use-cases/self-improving-sre-loop](https://maku.build/docs/use-cases/self-improving-sre-loop/)
+
 > Companion: [the remediation leg](results-aws-0-2026-12-03-sre-loop-remediation.md).
 > Design: Maku's spec `2026-12-02-self-improving-sre-loop-design.md` (revision 5), slice 1 (gap leg v1) and slice 2 (the `kb-gaps` routine's first live run).
 

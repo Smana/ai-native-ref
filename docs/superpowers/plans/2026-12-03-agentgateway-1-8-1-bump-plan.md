@@ -8,7 +8,7 @@
 
 **Tech Stack:** Flux `OCIRepository`/`HelmRelease`, agentgateway CRDs (`agentgateway.dev/v1alpha1`), Bash and Python suites under `scripts/ci/tests/`, Docker, `crane` or `skopeo`.
 
-**Spec:** [`docs/superpowers/specs/2026-12-03-agentgateway-1-8-upgrade-design.md`](../specs/2026-12-03-agentgateway-1-8-upgrade-design.md), section "PR 1: the bump". Decisions U1 to U5 are fixed.
+**Spec:** [agentgateway 1.8 upgrade design](https://github.com/Smana/ai-native-ref/pull/721), section "PR 1: the bump". Decisions U1 to U5 are fixed.
 
 ## Execution measurements
 

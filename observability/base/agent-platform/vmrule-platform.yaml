@@ -1,0 +1,50 @@
+# Platform-owned alerts only. Every product alert comes from Maku's agent-factory chart.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: agent-platform
+  namespace: observability
+spec:
+  groups:
+  - name: agent-platform
+    rules:
+    - alert: AgentGvisorPoolNearLimit
+      expr: sum by (resource_type) (karpenter_nodepools_usage{nodepool="agents-gvisor"}) / sum by (resource_type) (karpenter_nodepools_limit{nodepool="agents-gvisor"}) * 100 > 90
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: agents-gvisor is above 90 % of its {{ $labels.resource_type }} limit
+        description: New runs will stay Pending. Raise the NodePool limit or wait for runs to finish. aws-0 only (Karpenter metrics); gcp-0 relies on AgentSandboxPodPending.
+        runbook_url: https://github.com/Smana/cloud-native-ref/blob/integration/agent-factory/docs/runbooks/agent-factory/01-runtime-sandbox.md
+        dashboard: https://grafana.${private_domain_name}/d/agents-nodepool
+    - alert: AnthropicFleetNearCap
+      expr: sum((max_over_time(agentgateway_gen_ai_client_cost_usd_total{job="model-gateway", namespace="agent-gateway", gen_ai_request_model=~"claude-.*"}[24h]) unless agentgateway_gen_ai_client_cost_usd_total{job="model-gateway", namespace="agent-gateway", gen_ai_request_model=~"claude-.*"} offset 24h) or increase(agentgateway_gen_ai_client_cost_usd_total{job="model-gateway", namespace="agent-gateway", gen_ai_request_model=~"claude-.*"}[24h])) > 13.6
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: internal runs spent {{ $value | humanize }} USD on Anthropic in 24h, over 80 % of B6 ($17)
+        description: 'In shadow nothing is refused; with agent-ratelimit''s SHADOW_MODE false, B6 refuses internal calls past $17. Find the noisiest internal run on the agent-gateway dashboard and revoke it if needed: kubectl annotate agentrun -n agents <name> agents.ogenki.io/revoked=budget-run'
+        runbook_url: https://github.com/Smana/cloud-native-ref/blob/main/docs/runbooks/agent-factory/04-gateway-secrets-budgets.md
+        dashboard: https://grafana.${private_domain_name}/d/agent-gateway
+    - alert: RoomLogDiskFilling
+      expr: max(kubelet_volume_stats_used_bytes{namespace="agent-system", persistentvolumeclaim=~"xplane-rooms-cnpg-cluster-.*"} / kubelet_volume_stats_capacity_bytes{namespace="agent-system", persistentvolumeclaim=~"xplane-rooms-cnpg-cluster-.*"}) > 0.8
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: The room log volume is above 80 %
+        description: Shorten spec.retention on busy rooms, or grow storageSize on SQLInstance xplane-rooms.
+        runbook_url: https://github.com/Smana/cloud-native-ref/blob/main/docs/superpowers/specs/2026-09-23-agent-collaboration-rooms-design.md#9-observability-and-constitution-compliance
+        dashboard: https://grafana.${private_domain_name}/d/agent-room
+    - alert: PolicyBotUnavailable
+      expr: kube_deployment_status_replicas_available{namespace="merge-gate", deployment="policy-bot"} == 0
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: 'policy-bot has no ready pod: agent PRs wait, owner and Renovate PRs bypass'
+        description: kubectl get pods -n merge-gate; webhook delivery errors are in the ogenki-merge-gate App's Advanced tab.
+        runbook_url: https://github.com/Smana/cloud-native-ref/blob/main/docs/superpowers/specs/2026-09-23-agent-dark-factory-design.md#5-merge-policy-gate-d4
+        dashboard: https://grafana.${private_domain_name}/d/agent-factory

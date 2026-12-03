@@ -49,6 +49,7 @@ def alert(rel, group_name, name):
 
 
 prices = group("infrastructure/base/llm-gateway/vmrule-llm-gateway.yaml", "llm-gateway-prices")
+frontier = alert("infrastructure/base/llm-gateway/vmrule-llm-gateway.yaml", "llm-gateway-budgets", "FrontierSpendGuardTripped")
 near = alert("observability/base/agent-platform/vmrule.yaml", "agent-gateway", "AnthropicFleetNearCap")
 excludes = alert("observability/base/agent-platform/vmrule-agent-factory.yaml", "agent-factory",
                  "AgentMeterInputExcludesCache")
@@ -68,7 +69,7 @@ query = panel["targets"][0]["expr"].replace("$${run}", "wire").replace("$__range
 query = query.replace("increase_pure(", "increase(")
 if "$" in query or "'" in query:
     sys.exit(f"the Cost panel's query holds a variable this test does not set: {query}")
-yaml.safe_dump({"groups": [prices, {"name": "cost-alerts", "rules": [near, excludes, fleet]}]},
+yaml.safe_dump({"groups": [prices, {"name": "cost-alerts", "rules": [near, excludes, fleet, frontier]}]},
                open(os.path.join(out, "rules.yaml"), "w"), sort_keys=False)
 open(os.path.join(out, "panel.promql"), "w").write(query)
 PY
@@ -155,6 +156,21 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, model: glm-5.3-flash}
       - {eval_time: 170m, alertname: AgentMeterInputExcludesCache, exp_alerts: []}
+  # The human frontier budget reads the Envoy AI Gateway only. An agents' gateway under the same
+  # metric name must not count, even when its 24h total crosses 20M tokens.
+  - interval: 1m
+    input_series:
+      - {series: 'gen_ai_client_token_usage_sum{namespace="agent-gateway", gen_ai_original_model="claude-opus-5-5", gen_ai_token_type="input"}', values: '0+1000000x40'}
+    alert_rule_test:
+      - {eval_time: 30m, alertname: FrontierSpendGuardTripped, exp_alerts: []}
+  - interval: 1m
+    input_series:
+      - {series: 'gen_ai_client_token_usage_sum{namespace="envoy-gateway-system", gen_ai_original_model="claude-opus-5-5", gen_ai_token_type="input"}', values: '0+1000000x40'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: FrontierSpendGuardTripped
+        exp_alerts:
+          - exp_labels: {severity: warning, component: ai}
 EOF
 
 cd "$tmp" && promtool test rules tests.yaml

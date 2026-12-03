@@ -259,9 +259,11 @@ spec:
           # Agent Router v1.1.0 also emits cached_input (subset of input) and
           # reasoning (subset of output) as separate observations — summing
           # every type double-counts and trips the alert under 20M real tokens
-          # (B5 charges llm_total_token, i.e. input + output only).
+          # (B5 charges llm_total_token, i.e. input + output only). Scoped to the
+          # Envoy AI Gateway: the agents' gateways use agentgateway_* names, and
+          # this filter also excludes any future gateway reusing gen_ai_* names.
           expr: |
-            sum(increase(gen_ai_client_token_usage_sum{gen_ai_original_model=~"tier-frontier|claude-.*", gen_ai_token_type=~"input|output"}[24h])) > 20e6
+            sum(increase(gen_ai_client_token_usage_sum{namespace="envoy-gateway-system", gen_ai_original_model=~"tier-frontier|claude-.*", gen_ai_token_type=~"input|output"}[24h])) > 20e6
           for: 5m
           labels:
             severity: warning

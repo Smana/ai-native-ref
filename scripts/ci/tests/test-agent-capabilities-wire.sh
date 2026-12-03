@@ -120,6 +120,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if method == "initialize":
             result = {"protocolVersion": msg["params"]["protocolVersion"], "capabilities": {"tools": {}},
                       "serverInfo": {"name": "fake-flux-operator-mcp", "version": "0"}}
+        elif method == "server/discover":
+            result = {"resultType": "complete", "supportedVersions": ["2026-07-28"],
+                      "capabilities": {"tools": {}},
+                      "serverInfo": {"name": "fake-flux-operator-mcp", "version": "0"},
+                      "ttlMs": 0, "cacheScope": "private"}
         elif method == "tools/list":
             result = {"tools": TOOLS}
         elif method == "tools/call":
@@ -335,6 +340,14 @@ grep -q 'flux-operator-mcp_search_flux_docs' "$tmp/rpc.out" \
 grep -q 'runlore-kb_' "$tmp/rpc.out" && fail "tools/list names runlore-kb tools for the reviewer, or for an unreachable target"
 grep -q 'flux-operator-mcp_get_kubernetes_resources' "$tmp/rpc.out" \
   && echo "ok    the constrained tool is still listed (gate item 4)" || fail "tools/list lost get_kubernetes_resources"
+# One call in the 2026-07-28 revision: stateless, no initialize, the method in a header too.
+d="$(curl -s -o "$tmp/discover.out" -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/mcp" \
+  -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: server/discover' \
+  -d '{"jsonrpc": "2.0", "id": 9, "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "wire", "version": "0"}, "io.modelcontextprotocol/clientCapabilities": {}}}}')"
+expect "server/discover in the 2026-07-28 revision answers 200 with no session" "200" "$d"
+grep -q '"result"' "$tmp/discover.out" && echo "ok    server/discover returns a result" \
+  || fail "server/discover returned no result: $(head -c 300 "$tmp/discover.out")"
 expect "kind Secret is refused 403, the server untouched" "403 -" \
   "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Secret"}')"
 expect "kind secret, folded, is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secret"}')"

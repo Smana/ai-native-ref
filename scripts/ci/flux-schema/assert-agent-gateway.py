@@ -96,13 +96,14 @@ names its listeners, audiences, caller namespace and route namespace:
        authorization (capability profiles P2): a Require holding the
        listener's sub prefix, repeated, and one model rule over
        EFFECTIVE_MODEL naming each of the listener's audiences. A rule a
-       directResponse answers (/v1/models, AG7) carries no authorization that
-       reads the body: its GET would be refused 403 before its 404. Every
+       directResponse answers (/v1/models, AG7) carries no model authorization:
+       its GET has no model and would be refused 403 before its 404. Every
        model the factory's tiers pin is in every alternative: a run of that
        tier would otherwise be refused at its first call. A Gateway-scoped
-       policy sets frontend.http.maxBufferSize: the rule reads the body within
-       it, and without it the proxy buffers 2 MiB there and 32 MiB for the backend,
-       so a long run's call would be refused that the backend could take.
+       policy sets frontend.http.maxBufferSize: the proxy parses the model
+       within it, and a federated tools/list needs it; without it the proxy
+       buffers 2 MiB there and 32 MiB for the backend, so a long run's call
+       would be refused that the backend could take.
   AG15 A Gateway rendered by Maku's maku-gateway chart (CHART_GATEWAYS) is
        judged by the chart's contract instead of a profile (Maku
        docs/gateway.md): its listeners and ports, routes from its own
@@ -196,10 +197,10 @@ def model_allowlist(names):
 
 
 MODEL_ALLOWLIST = model_allowlist(AGENT_MODELS)
-# AG14: the model a call reaches, read where the route's authorization runs, before the backend parses
-# the body (the adoption PR moves this to llm.requestModel): the header MODEL_ALLOWLIST reads, else the body's.
+# AG14: the model a call reaches, read where the route's authorization runs: the header MODEL_ALLOWLIST
+# reads, else llm.requestModel (route-level since agentgateway 1.7).
 EFFECTIVE_MODEL = (f'("{MODEL_HEADER}" in request.headers ? request.headers["{MODEL_HEADER}"] '
-                   f": json(request.body).model)")
+                   f": llm.requestModel)")
 MODEL_MUTATIONS = ("overrides", "defaults")
 # Identity design T4: the internal listener's GitHub route reads, never writes. Git's
 # smart-HTTP fetch is these two requests; a push is GET ?service=git-receive-pack then
@@ -1059,8 +1060,9 @@ def check_model_authz(objs):
                 found = covering.get(name, []) + covering.get(None, [])
                 if name in answered or None in answered:
                     for p, authz in found:
-                        if "request.body" in json.dumps(authz):
-                            out.append(f"AG14: {ref(p)} reads the body on {ref(r)} rule {name}, which a directResponse "
+                        if any(e.startswith(EFFECTIVE_MODEL)
+                               for e in (authz.get("policy") or {}).get("matchExpressions") or []):
+                            out.append(f"AG14: {ref(p)} requires a model on {ref(r)} rule {name}, which a directResponse "
                                        "answers: its GET would be refused 403 before its 404")
                     continue
                 for listener in sorted(listeners_of(r, g)):

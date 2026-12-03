@@ -768,10 +768,11 @@ expect("an unknown alias in a model list fails", lambda o: caps(o, "public")["po
        "AG14", "one model Require")
 expect("no tier pinning a model fails", lambda o: find(o, "ConfigMap", gate.FACTORY_VALUES)["data"].update(
     {"values.yaml": yaml.safe_dump({"config": {"tiers": {}}})}), "AG14", "pins a model")
-expect("llm.requestModel, which the committed rule does not use yet, fails", lambda o: caps(o, "public")["policy"]["matchExpressions"]
+expect("the body-parsing form, which llm.requestModel replaced, fails", lambda o: caps(o, "public")["policy"]["matchExpressions"]
        .__setitem__(1, caps(o, "public")["policy"]["matchExpressions"][1]
-                    .replace(gate.EFFECTIVE_MODEL, "llm.requestModel")), "AG14", "one model Require")
-expect("a body read on /v1/models fails", lambda o: spec_at(o, "AgentgatewayPolicy", "capabilities-internal",
+                    .replace(gate.EFFECTIVE_MODEL, '("x-ar-model" in request.headers ? request.headers["x-ar-model"] : json(request.body).model)')),
+       "AG14", "one model Require")
+expect("a model authorization on /v1/models fails", lambda o: spec_at(o, "AgentgatewayPolicy", "capabilities-internal",
                                                             "targetRefs").append(
     {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "agent-models-internal",
      "sectionName": "models"}), "AG14", "403 before its 404")

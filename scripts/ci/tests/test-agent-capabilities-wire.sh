@@ -5,8 +5,9 @@
 # The generator renders policy-capabilities.yaml from a copy of the profiles in which
 # reviewer.internal may call tier-standard and tier-light only; the proxy image parameters.yaml pins
 # then serves anthropic.yaml's backend policy and that rendering, standalone, against a fake
-# Anthropic upstream that records the model it is asked for. The rule parses the body where a route's
-# authorization runs (llm.requestModel is the adoption PR's). A grammar gate cannot see that, a request can. Standalone proves the data plane, not the
+# Anthropic upstream that records the model it is asked for. The route authorization reads the typed
+# llm.requestModel (A1); the gzip case measures whether the proxy populates it for an encoded body.
+# A grammar gate cannot see that, a request can. Standalone proves the data plane, not the
 # controller's translation of the CRDs; the live gate does.
 # And its argument rule (P3, gate item 2): the internal MCP route, its Allow list and the rendered
 # capabilities-mcp-internal in front of a fake flux-operator-mcp.
@@ -273,6 +274,19 @@ nomodel() {  # nomodel <aud> [x-ar-model header value]: status of a body with no
 }
 expect "a body with no model is refused 403" "403" "$(nomodel $R)"
 expect "an empty x-ar-model is refused 403" "403" "$(nomodel $R -H 'x-ar-model;')"
+printf '%s' '{"model": "tier-standard", "max_tokens": 8, "messages": [{"role": "user", "content": "hi"}]}' | gzip > "$tmp/llm.gz"
+gzllm() {  # gzllm [curl args]: status of a gzip body whose model is tier-standard
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/chat/completions" \
+    -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' -H 'content-encoding: gzip' \
+    "$@" --data-binary "@$tmp/llm.gz"
+}
+GZ="$(gzllm)"
+case "$GZ" in
+  200) echo "ok    a gzip body with an allowed model passes: the rule reads llm.requestModel, not the raw body (200)" ;;
+  403) echo "ok    a gzip body with no x-ar-model is refused 403: the proxy does not decode it before the rule" ;;
+  *) fail "a gzip body answered $GZ: neither the model's 200 nor the rule's 403" ;;
+esac
+echo "$GZ" > "$tmp/gz.status"
 # Since 1.7 a repeated header reads as a list in CEL. A list is in no profile's model list: refused,
 # whatever the values and their order, and the upstream sees nothing.
 : > "$tmp/upstream.jsonl"
@@ -288,7 +302,7 @@ python3 -c 'import json,sys; json.dump({"model": "tier-standard", "max_tokens": 
 : > "$tmp/upstream.jsonl"
 big="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/v1/chat/completions" \
   -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' --data-binary "@$tmp/big.json")"
-expect "a body above the buffer the rule reads within is refused 403, not 413" "403" "$big"
+expect "a body above the frontend buffer is refused 413" "413" "$big"
 [ -s "$tmp/upstream.jsonl" ] && fail "the oversized body reached the upstream" || echo "ok    the oversized body never reached the upstream"
 expect "no token is still 401" "401 -" "$(call "$gw_port" /v1/chat/completions "" tier-standard)"
 models="$(curl -s -o "$tmp/models.out" -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"

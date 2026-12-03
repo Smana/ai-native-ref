@@ -1,7 +1,7 @@
 # The internal listener's model: the Anthropic API directly (ADR-0054), the same
 # on both clouds. Native provider: it moves the key from the default
-# `Authorization: Bearer` to `x-api-key` and sets anthropic-version itself (1.6,
-# llm/anthropic_tests.rs), so auth names no location. The key comes from
+# `Authorization: Bearer` to `x-api-key` and sets anthropic-version when the client sends none
+# (since 1.7 a client's own value is forwarded), so auth names no location. The key comes from
 # OpenBao agents/anthropic (../agent-router/externalsecret-anthropic.yaml).
 #
 # Names as on public (llm.yaml's table): four aliases, other names refused 403 by

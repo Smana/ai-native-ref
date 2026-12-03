@@ -5,9 +5,8 @@
 # The generator renders policy-capabilities.yaml from a copy of the profiles in which
 # reviewer.internal may call tier-standard and tier-light only; the proxy image parameters.yaml pins
 # then serves anthropic.yaml's backend policy and that rendering, standalone, against a fake
-# Anthropic upstream that records the model it is asked for. agentgateway 1.6 has no
-# llm.requestModel where a route's authorization runs, so a rule written on it refuses every call:
-# a grammar gate cannot see that, a request can. Standalone proves the data plane, not the
+# Anthropic upstream that records the model it is asked for. The rule parses the body where a route's
+# authorization runs (llm.requestModel is the adoption PR's). A grammar gate cannot see that, a request can. Standalone proves the data plane, not the
 # controller's translation of the CRDs; the live gate does.
 # And its argument rule (P3, gate item 2): the internal MCP route, its Allow list and the rendered
 # capabilities-mcp-internal in front of a fake flux-operator-mcp.

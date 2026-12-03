@@ -30,7 +30,8 @@ spec:
   shutdown:
     min: 10
     max: 660
-  # 1.6 buffers up to 32 MiB per LLM request with no aggregate cap (#3184).
+  # The proxy buffers up to 32 MiB per LLM request with no aggregate cap (#3184). Since 1.8 a retried
+  # body is buffered up to that limit too; no route here sets a retry.
   resources:
     requests:
       cpu: 100m

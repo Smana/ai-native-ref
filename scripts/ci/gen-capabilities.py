@@ -30,7 +30,7 @@ A tool's `when` (P3), `{name: <tool>, when: 'mcp.tool.arguments.<argument> not i
 form this script takes: each renders one Require into policy-capabilities.yaml's
 capabilities-mcp-<listener>, on the listener's MCP route. A call of that tool by that role carrying
 any of those values, compared ASCII case-folded, is refused 403; any other request, and a call without the
-argument, passes. The tool keeps its name in mcp.yaml's list. 1.6's mcpAuthorization cannot read
+argument, passes. The tool keeps its name in mcp.yaml's list. mcpAuthorization cannot read
 arguments (its CEL holds the tool's target and name only), so the rule is route-level.
 
 `egress` and `readOnly` are refused until the steps that render them: a field nothing enforces must

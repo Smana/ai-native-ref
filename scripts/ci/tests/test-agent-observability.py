@@ -199,7 +199,7 @@ def check_reference_grant():
 AGW = "infrastructure/base/agent-gateway"
 SUB = "jwt.sub"
 # The run meter's query (tooling/base/agent-factory/helm-values-configmap.yaml) and the run page
-# read these names; agentgateway 1.6 emits the left-hand ones (PoC L6, telemetry/log.rs).
+# read these names; agentgateway emits the left-hand ones (PoC L6, telemetry/log.rs).
 METER_TYPES = {"input", "cached_input", "cache_creation_input", "output"}
 
 

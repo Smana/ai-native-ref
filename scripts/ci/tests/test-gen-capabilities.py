@@ -409,6 +409,17 @@ with tree() as t:
     code, out = run(t, "--write")
     check("--write puts it back", code == 0 and conditions(t) == got, out)
 
+print("the tools/call rate limit (A4)")
+limits = [d for d in yaml.safe_load_all(caps(ROOT).read_text()) if d and d["metadata"]["name"].startswith("ratelimit-mcp-")]
+check("one rate-limit policy per listener with an MCP route, public first",
+      [d["metadata"]["name"] for d in limits] == ["ratelimit-mcp-public", "ratelimit-mcp-internal"], str([d["metadata"]["name"] for d in limits]))
+check("each targets its listener's MCP route and nothing else",
+      [[t["name"] for t in d["spec"]["targetRefs"]] for d in limits] == [["agentgateway-mcp-public"], ["agentgateway-mcp-internal"]])
+check("60 tools/call a minute, burst 20, per run; no other method is counted",
+      all(d["spec"]["traffic"] == {"rateLimit": {"conditional": [{"condition": 'mcp.methodName == "tools/call"', "policy": {
+          "local": [{"requests": 60, "unit": "Minutes", "burst": 20, "key": "jwt.sub"}]}}]}} for d in limits), str(limits))
+check("the constants are the spec's", gen.TOOL_CALL_LIMIT == {"requests": 60, "unit": "Minutes", "burst": 20, "key": "jwt.sub"})
+
 if FAILURES:
     print(f"\n{len(FAILURES)} failure(s)")
     sys.exit(1)

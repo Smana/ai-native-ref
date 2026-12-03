@@ -178,6 +178,12 @@ def compliant(key=REAL):
                                           ("secret", "secretlist"))[1]}},
                 {"methods": {"tools/call": "Response"}, "expression": {
                     "condition": "has(mcp.result.content)", "transform": gen.mask_transform()}}]}}}}),
+        *([obj("AgentgatewayPolicy", rns, "ratelimit-mcp-public", {
+            "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "agent-mcp-public"}],
+            "traffic": {"rateLimit": {"conditional": [{
+                "condition": 'mcp.methodName == "tools/call"',
+                "policy": {"local": [{"requests": 60, "unit": "Minutes", "burst": 20, "key": "jwt.sub"}]}}]}}})]
+          if prof.required else []),
         obj("AgentgatewayBackend", rns, "github", {
             "static": {"host": "github.com", "port": 443}, "policies": {"tls": {"sni": "github.com"}}}),
         route("github-internal", "internal", [
@@ -892,6 +898,12 @@ expect("a mask that is not last fails", lambda o: processors(o).insert(0, proces
 expect("a guardrail on a route fails", lambda o: guardrail(o)["spec"]["targetRefs"].__setitem__(0, {
     "group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "agent-mcp-public"}),
        "AG6", "must target the MCP AgentgatewayBackend")
+expect("no MCP rate limit fails", lambda o: o.remove(find(o, "AgentgatewayPolicy", "ratelimit-mcp-public")),
+       "AG6", "per run")
+expect("a limit keyed by nothing fails", lambda o: find(o, "AgentgatewayPolicy", "ratelimit-mcp-public")["spec"]
+       ["traffic"]["rateLimit"]["conditional"][0]["policy"]["local"][0].pop("key"), "AG6", "per run")
+expect("a limit on every method fails", lambda o: find(o, "AgentgatewayPolicy", "ratelimit-mcp-public")["spec"]
+       ["traffic"]["rateLimit"]["conditional"][0].pop("condition"), "AG6", "per run")
 check("the gate's grammar takes the generator's rule", bool(gate.refusal_rule(R).match(
     gen.refusal("reviewer", "internal", "flux-operator-mcp", "get_kubernetes_resources", "kind",
                 ("secret", "secretlist", "secrets"))[0])))

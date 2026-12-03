@@ -873,3 +873,15 @@ Expected: no output.
 | Independent Task 7 network part | Completed test-first. Collector ingress admits `agent-gateway/model-gateway` on 4317 beside `agent-router` and the factory. The release-dependent `model-gateway` HelmRelease tracing values are not set |
 | Direct-connection slice 1 | Smana/maku PR #893 remains design/plans only; no implementation PR is available. Step 2 was not started |
 | Screenshot and live proof | Not attempted: no cluster access is permitted |
+
+## Integrated local execution evidence (supersedes the earlier release stop)
+
+| Fact | Measured result |
+|---|---|
+| Local chart override | `AGENT_FACTORY_CHART=/home/smana/Sources/maku-observability-convergence-integration/charts/agent-factory` renders this repository's exact umbrella values. Production OCI and image pins remain unchanged; no tag, digest or release was fabricated |
+| Restructured dashboards | Seven chart ConfigMaps: overview, factory, room, run, identity, gateway/MCP and upkeep. The Fleet GrafanaDashboard is deleted; its replacement destinations come from Maku step 2 |
+| Rules | The render has all eight expected recording/component groups and 61 applicable product alerts. Four datasource-dependent chart rules are absent under these platform values. The chart's complete inventory covers all 50 product alerts removed here; exactly four platform alerts remain |
+| Tracing | Model gateway and both broker MCP servers are configured for the collector. Collector ingress admits both gateways, the broker and factory with no broader peer |
+| Offline integration suite | With the local chart override, `task test` reports 67 passed, 0 skipped, 0 failed. The class-paused check renders the chart and proves its selector covers this repository's live class |
+| Remaining release integration | Move the Maku chart and image pins only when a real release carrying these local commits exists. This is a release-pin follow-up, not a reason to leave the consumption implementation unwritten |
+| Live-only | Grafana import/folder behavior, vmalert evaluation, logs/traces panel contents, real span propagation and ledger-versus-gateway cost remain next-session checks in runbook 08 |

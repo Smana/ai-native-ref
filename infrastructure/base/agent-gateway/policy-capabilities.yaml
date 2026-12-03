@@ -10,12 +10,13 @@
 # A body above the frontend's 8Mi buffer answers 413.
 # Route rules add to the listener's; the listener's Require is repeated in case that changes.
 #
-# capabilities-mcp-<listener>, on the listener's MCP route, where a profile constrains a tool's
-# arguments (P3): one Require per role and constrained tool that the call never carries a value the
-# profile's `when` excludes, compared ASCII case-folded. default() lets every other request through,
-# and a call without the argument too: the server answers it. mcpAuthorization cannot read
-# arguments, so a refusal answers HTTP 403 rather than hiding the tool; the harness's OpenHands SDK
-# keeps its MCP session after one since 1.55.
+# guardrails-mcp, on the agent-mcp backend (agentgateway 1.7+ CEL guardrails):
+# - one request processor per role and tool whose profile constrains an argument (P3): a tools/call
+#   carrying a value the profile's `when` excludes, compared ASCII case-folded, or a value that is not a
+#   string, is answered as a tool error (isError, HTTP 200) and never reaches the server;
+# - one response processor: secret-shaped values in a tool result's text are masked (GUARDRAIL_MASKS in
+#   the generator: the shapes Maku's internal/redact pins, plus AWS keys, bearer tokens and
+#   password=/token= pairs).
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
 metadata:
@@ -73,19 +74,34 @@ spec:
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
 metadata:
-  name: capabilities-mcp-internal
+  name: guardrails-mcp
   namespace: agent-system
 spec:
   targetRefs:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      name: agentgateway-mcp-internal
-  traffic:
-    authorization:
-      action: Require
-      policy:
-        matchExpressions:
-          - 'jwt.sub.startsWith("system:serviceaccount:agents:")'
-          - '!("agent-router.reviewer.internal" in jwt.aud && default(mcp.tool.target, "") == "flux-operator-mcp" && default(mcp.tool.name, "") == "get_kubernetes_resources") || !(default(mcp.tool.arguments.kind, "").lowerAscii() in ["secret", "secretlist", "secrets"])'
-          - '!("agent-router.tester.internal" in jwt.aud && default(mcp.tool.target, "") == "flux-operator-mcp" && default(mcp.tool.name, "") == "get_kubernetes_resources") || !(default(mcp.tool.arguments.kind, "").lowerAscii() in ["secret", "secretlist", "secrets"])'
-          - '!("agent-router.triager.internal" in jwt.aud && default(mcp.tool.target, "") == "flux-operator-mcp" && default(mcp.tool.name, "") == "get_kubernetes_resources") || !(default(mcp.tool.arguments.kind, "").lowerAscii() in ["secret", "secretlist", "secrets"])'
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: agent-mcp
+  backend:
+    mcp:
+      guardrails:
+        processors:
+          - methods:
+              tools/call: Request
+            expression:
+              condition: '"agent-router.reviewer.internal" in jwt.aud && mcp.params.name in ["get_kubernetes_resources", "flux-operator-mcp_get_kubernetes_resources"] && has(mcp.params.arguments) && has(mcp.params.arguments.kind) && (type(mcp.params.arguments.kind) != string || mcp.params.arguments.kind.lowerAscii() in ["secret", "secretlist", "secrets"])'
+              reject: 'get_kubernetes_resources: kind may not be secret, secretlist or secrets'
+          - methods:
+              tools/call: Request
+            expression:
+              condition: '"agent-router.tester.internal" in jwt.aud && mcp.params.name in ["get_kubernetes_resources", "flux-operator-mcp_get_kubernetes_resources"] && has(mcp.params.arguments) && has(mcp.params.arguments.kind) && (type(mcp.params.arguments.kind) != string || mcp.params.arguments.kind.lowerAscii() in ["secret", "secretlist", "secrets"])'
+              reject: 'get_kubernetes_resources: kind may not be secret, secretlist or secrets'
+          - methods:
+              tools/call: Request
+            expression:
+              condition: '"agent-router.triager.internal" in jwt.aud && mcp.params.name in ["get_kubernetes_resources", "flux-operator-mcp_get_kubernetes_resources"] && has(mcp.params.arguments) && has(mcp.params.arguments.kind) && (type(mcp.params.arguments.kind) != string || mcp.params.arguments.kind.lowerAscii() in ["secret", "secretlist", "secrets"])'
+              reject: 'get_kubernetes_resources: kind may not be secret, secretlist or secrets'
+          - methods:
+              tools/call: Response
+            expression:
+              condition: 'has(mcp.result.content)'
+              transform: 'mcp.result.with(r, r.merge({"content": r.content.map(i, i.type == "text" ? i.merge({"text": i.text.regexReplaceAll("(?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY( BLOCK)?-----[^-]{64,}-----END[ A-Z0-9_-]{0,100}PRIVATE KEY( BLOCK)?-----", "[MASKED:private-key]").regexReplaceAll("(ghu|ghs)_[0-9a-zA-Z]{36}", "[MASKED:github-app-token]").regexReplaceAll("ghp_[0-9a-zA-Z]{36}", "[MASKED:github-pat]").regexReplaceAll("ey[a-zA-Z0-9]{17,}[.]ey[a-zA-Z0-9/_-]{17,}[.][a-zA-Z0-9/_-]{10,}={0,2}", "[MASKED:jwt]").regexReplaceAll("(A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}", "[MASKED:aws-access-token]").regexReplaceAll("(?i)(bearer[[:space:]]+)[a-z0-9._~+/=-]{20,}", "$1[MASKED:bearer]").regexReplaceAll("(?i)((password|passwd|secret|token|api[_-]?key)[[:space:]]*[=:][[:space:]]*)[^[:space:],;&]{10,}", "$1[MASKED:pair]")}) : i)}))'

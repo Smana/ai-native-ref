@@ -23,6 +23,9 @@ sys.path.insert(0, str(SUBJECT_DIR))
 spec = importlib.util.spec_from_file_location("assert_agent_gateway", SUBJECT_DIR / "assert-agent-gateway.py")
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
+gen_spec = importlib.util.spec_from_file_location("gen_capabilities", HERE.parent.parent / "gen-capabilities.py")
+gen = importlib.util.module_from_spec(gen_spec)
+gen_spec.loader.exec_module(gen)
 
 FAILURES = []
 REAL = ("agent-gateway", "agent-router")
@@ -60,12 +63,6 @@ def model_rule(prof, listener, auds=None):
     alts = " || ".join(f'("{a}" in jwt.aud && m in ["agent-default"])'
                        for a in (auds if auds is not None else sorted(gate.audiences(prof, listener))))
     return f"{gate.EFFECTIVE_MODEL}.with(m, {alts})"
-
-
-def argument(prof, listener, value='"secret", "secretlist"'):
-    """A P3 argument rule as gen-capabilities.py renders it."""
-    return (f'!("{prof.aud_prefix}.reviewer.{listener}" in jwt.aud && default(mcp.tool.target, "") == "room-broker"'
-            f' && default(mcp.tool.name, "") == "room_read") || !(default(mcp.tool.arguments.kind, "").lowerAscii() in [{value}])')
 
 
 def compliant(key=REAL):
@@ -171,10 +168,16 @@ def compliant(key=REAL):
             "backend": {"mcp": {"authorization": {"action": "Allow", "policy": {"matchExpressions": [
                 allow + ' && mcp.tool.name in ["room_read", "room_post"]',
                 allow + ' && mcp.tool.name == "room_read"']}}}}}),
-        obj("AgentgatewayPolicy", rns, "capabilities-mcp-public", {
-            "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "agent-mcp-public"}],
-            "traffic": {"authorization": {"action": "Require", "policy": {"matchExpressions": [
-                gate.sub_prefix(prof), argument(prof, "public")]}}}}),
+        obj("AgentgatewayPolicy", rns, "guardrails-mcp", {
+            "targetRefs": [{"group": "agentgateway.dev", "kind": "AgentgatewayBackend", "name": "agent-mcp"}],
+            "backend": {"mcp": {"guardrails": {"processors": [
+                {"methods": {"tools/call": "Request"}, "expression": {
+                    "condition": gen.refusal("reviewer", "public", "room-broker", "room_read", "kind",
+                                             ("secret", "secretlist"))[0].replace('"agent-router.', f'"{prof.aud_prefix}.'),
+                    "reject": gen.refusal("reviewer", "public", "room-broker", "room_read", "kind",
+                                          ("secret", "secretlist"))[1]}},
+                {"methods": {"tools/call": "Response"}, "expression": {
+                    "condition": "has(mcp.result.content)", "transform": gen.mask_transform()}}]}}}}),
         obj("AgentgatewayBackend", rns, "github", {
             "static": {"host": "github.com", "port": 443}, "policies": {"tls": {"sni": "github.com"}}}),
         route("github-internal", "internal", [
@@ -741,9 +744,6 @@ def tier_model(model):
 
 
 print("AG14 model authorization (capability profiles P2)")
-gen_spec = importlib.util.spec_from_file_location("gen_capabilities", HERE.parent.parent / "gen-capabilities.py")
-gen = importlib.util.module_from_spec(gen_spec)
-gen_spec.loader.exec_module(gen)
 check("EFFECTIVE_MODEL equals the generator's", gate.EFFECTIVE_MODEL == gen.EFFECTIVE_MODEL)
 expect("an LLM rule with no authorization fails", lambda o: o.remove(find(o, "AgentgatewayPolicy", "capabilities-internal")),
        "AG14", "has 0 route-level")
@@ -862,34 +862,39 @@ check("a public alternative listing the provider aliases passes", gate.run(objs)
 expect("a rule on a provider backend with no capabilities policy fails", lambda o: add_provider(o, "moonshot", covered=False),
        "AG14", "has 0 route-level")
 
-print("AG6 argument rules (capability profiles P3)")
+print("AG6 MCP guardrails (capability profiles P3, A2)")
 
 
-def arg_authz(o):
-    return spec_at(o, "AgentgatewayPolicy", "capabilities-mcp-public", "traffic", "authorization")
+def guardrail(o):
+    return find(o, "AgentgatewayPolicy", "guardrails-mcp")
 
 
-def arg_expr(o, value):
-    arg_authz(o)["policy"]["matchExpressions"][1] = value
+def processors(o):
+    return guardrail(o)["spec"]["backend"]["mcp"]["guardrails"]["processors"]
+
+
+def route_authz(o):
+    o.append(obj("AgentgatewayPolicy", "agent-system", "capabilities-mcp-public", {
+        "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "agent-mcp-public"}],
+        "traffic": {"authorization": {"action": "Require", "policy": {"matchExpressions": [
+            gate.sub_prefix(gate.PROFILES[REAL])]}}}}))
 
 
 R = gate.PROFILES[REAL]
+expect("a route-level authorization on an MCP route fails", route_authz, "AG6", "guardrails on the backend")
+expect("a refusal outside the grammar fails", lambda o: processors(o)[0]["expression"].update(condition="true"),
+       "AG6", "not one argument refusal")
 expect("an upper-case value, which the folded argument never equals, fails",
-       lambda o: arg_expr(o, argument(R, "public", '"Secret"')), "AG6", "not one argument rule")
-expect("the unfolded form fails", lambda o: arg_expr(o, 'mcp.tool.arguments.kind not in ["secret"]'), "AG6", "not one argument rule")
-expect("an appended || true fails", lambda o: arg_expr(o, argument(R, "public") + " || true"), "AG6", "not one argument rule")
-expect("a body read fails", lambda o: arg_authz(o)["policy"]["matchExpressions"].append(
-    'json(request.body).method != "tools/call"'), "AG6", "not one argument rule")
-expect("an internal audience on a public MCP route fails",
-       lambda o: arg_expr(o, argument(R, "internal")), "AG6", "binds a internal audience")
-expect("Allow instead of Require fails", lambda o: arg_authz(o).update({"action": "Allow"}), "AG6", "must Require")
-expect("no repeated sub prefix fails", lambda o: arg_authz(o)["policy"]["matchExpressions"].pop(0), "AG6", "must Require")
-check("the gate's grammar takes the generator's rule", bool(gate.argument_rule(R).match(
-    gen.argument_rule("reviewer", "internal", "flux-operator-mcp", "get_kubernetes_resources", "kind",
-                      ("secret", "secretlist", "secrets")))))
-expect("the single-value form fails", lambda o: arg_expr(o, argument(R, "public").replace(
-    'in ["secret", "secretlist"])', '== "secret")')), "AG6", "not one argument rule")
-expect("an empty value set fails", lambda o: arg_expr(o, argument(R, "public", "")), "AG6", "not one argument rule")
+       lambda o: processors(o)[0]["expression"].update(condition=processors(o)[0]["expression"]["condition"].replace(
+           '"secret", "secretlist"', '"Secret", "secretlist"')), "AG6", "not one argument refusal")
+expect("no output mask fails", lambda o: processors(o).pop(), "AG6", "the output mask")
+expect("a mask that is not last fails", lambda o: processors(o).insert(0, processors(o).pop()), "AG6", "the output mask")
+expect("a guardrail on a route fails", lambda o: guardrail(o)["spec"]["targetRefs"].__setitem__(0, {
+    "group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": "agent-mcp-public"}),
+       "AG6", "must target the MCP AgentgatewayBackend")
+check("the gate's grammar takes the generator's rule", bool(gate.refusal_rule(R).match(
+    gen.refusal("reviewer", "internal", "flux-operator-mcp", "get_kubernetes_resources", "kind",
+                ("secret", "secretlist", "secrets"))[0])))
 
 print("AG15 the maku-gateway chart's Gateway")
 CHART_RENDER = [d for d in yaml.safe_load_all((HERE / "maku-gateway-render.yaml").read_text()) if d]

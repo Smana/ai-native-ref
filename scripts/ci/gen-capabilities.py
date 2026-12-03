@@ -28,11 +28,10 @@ makes (AG12), so the rule and the model cannot disagree.
 A profile's models are a non-empty subset of the aliases the LLM backends serve.
 
 A tool's `when` (P3), `{name: <tool>, when: 'mcp.tool.arguments.<argument> not in ["<value>", ...]'}`, the one
-form this script takes: each renders one Require into policy-capabilities.yaml's
-capabilities-mcp-<listener>, on the listener's MCP route. A call of that tool by that role carrying
-any of those values, compared ASCII case-folded, is refused 403; any other request, and a call without the
-argument, passes. The tool keeps its name in mcp.yaml's list. mcpAuthorization cannot read
-arguments (its CEL holds the tool's target and name only), so the rule is route-level.
+form this script takes: each renders one request-phase guardrail processor into policy-capabilities.yaml's
+guardrails-mcp, on the agent-mcp backend. A call of that tool by that role carrying any of those values,
+compared ASCII case-folded, is answered as a tool error; any other request, and a call without the argument,
+passes. The tool keeps its name in mcp.yaml's list.
 
 `egress` and `readOnly` are refused until the steps that render them: a field nothing enforces must
 not read as a rule.
@@ -89,12 +88,13 @@ HEADER = """\
 # A body above the frontend's 8Mi buffer answers 413.
 # Route rules add to the listener's; the listener's Require is repeated in case that changes.
 #
-# capabilities-mcp-<listener>, on the listener's MCP route, where a profile constrains a tool's
-# arguments (P3): one Require per role and constrained tool that the call never carries a value the
-# profile's `when` excludes, compared ASCII case-folded. default() lets every other request through,
-# and a call without the argument too: the server answers it. mcpAuthorization cannot read
-# arguments, so a refusal answers HTTP 403 rather than hiding the tool; the harness's OpenHands SDK
-# keeps its MCP session after one since 1.55.
+# guardrails-mcp, on the agent-mcp backend (agentgateway 1.7+ CEL guardrails):
+# - one request processor per role and tool whose profile constrains an argument (P3): a tools/call
+#   carrying a value the profile's `when` excludes, compared ASCII case-folded, or a value that is not a
+#   string, is answered as a tool error (isError, HTTP 200) and never reaches the server;
+# - one response processor: secret-shaped values in a tool result's text are masked (GUARDRAIL_MASKS in
+#   the generator: the shapes Maku's internal/redact pins, plus AWS keys, bearer tokens and
+#   password=/token= pairs).
 """
 
 
@@ -120,12 +120,43 @@ def model_rule(cls, profiles):
     return f"{EFFECTIVE_MODEL}.with(m, {alternatives})"
 
 
-def argument_rule(role, cls, target, tool, arg, values):
-    """One Require (P3): this role's call of this tool never carries one of these argument values, folded.
-    default() passes every request without that tool call, and a call without the argument."""
-    return (f'!("{AUD_PREFIX}.{role}.{cls}" in jwt.aud && default(mcp.tool.target, "") == "{target}"'
-            f' && default(mcp.tool.name, "") == "{tool}")'
-            f' || !(default(mcp.tool.arguments.{arg}, "").lowerAscii() in [{", ".join(f'"{v}"' for v in values)}])')
+# A2: the shapes masked in a tool result's text. The platform's redaction is Maku's internal/redact (gitleaks'
+# default rules; its test pins github-app-token, github-pat, jwt and private-key). CEL cannot run gitleaks:
+# these are those four rules' shapes plus the AWS key, a bearer token and a password=/token= pair, in the
+# proxy's regex syntax, with no quote or backslash so the YAML and the CEL string need no escape. Compared
+# with gitleaks v8.30.1's local config: prefixes and lengths match, or these forms are deliberately stricter.
+GUARDRAIL_MASKS = (
+    ("private-key", "(?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY( BLOCK)?-----[^-]{64,}-----END[ A-Z0-9_-]{0,100}PRIVATE KEY( BLOCK)?-----",
+     "[MASKED:private-key]"),
+    ("github-app-token", "(ghu|ghs)_[0-9a-zA-Z]{36}", "[MASKED:github-app-token]"),
+    ("github-pat", "ghp_[0-9a-zA-Z]{36}", "[MASKED:github-pat]"),
+    ("jwt", "ey[a-zA-Z0-9]{17,}[.]ey[a-zA-Z0-9/_-]{17,}[.][a-zA-Z0-9/_-]{10,}={0,2}", "[MASKED:jwt]"),
+    ("aws-access-token", "(A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}", "[MASKED:aws-access-token]"),
+    ("bearer", "(?i)(bearer[[:space:]]+)[a-z0-9._~+/=-]{20,}", "$1[MASKED:bearer]"),
+    ("pair", "(?i)((password|passwd|secret|token|api[_-]?key)[[:space:]]*[=:][[:space:]]*)[^[:space:],;&]{10,}",
+     "$1[MASKED:pair]"),
+)
+GUARDRAILS = "guardrails-mcp"
+
+
+def refusal(role, cls, target, tool, arg, values):
+    """(condition, message) of one request-phase processor (P3, A2): this role's call of this tool carrying
+    one of these argument values, folded, or a value that is not a string, is answered as a tool error. The
+    name is matched bare and prefixed: prefixMode Always serves <target>_<tool>."""
+    field = f"mcp.params.arguments.{arg}"
+    listed = ", ".join(f'"{v}"' for v in values)
+    condition = (f'"{AUD_PREFIX}.{role}.{cls}" in jwt.aud && mcp.params.name in ["{tool}", "{target}_{tool}"]'
+                 f" && has(mcp.params.arguments) && has({field})"
+                 f" && (type({field}) != string || {field}.lowerAscii() in [{listed}])")
+    said = values[0] if len(values) == 1 else f"{', '.join(values[:-1])} or {values[-1]}"
+    return condition, f"{tool}: {arg} may not be {said}"
+
+
+def mask_transform():
+    """The response-phase transform: every text block of the result with each GUARDRAIL_MASKS pattern replaced."""
+    chain = "".join(f'.regexReplaceAll("{rx}", "{rep}")' for _, rx, rep in GUARDRAIL_MASKS)
+    return ('mcp.result.with(r, r.merge({"content": r.content.map(i, i.type == "text" ? '
+            f'i.merge({{"text": i.text{chain}}}) : i)}}))')
 
 
 def documents(root):
@@ -260,8 +291,8 @@ def llm_rules(root, errors):
     return {cls: out[cls] for cls in sorted(out, key=lambda c: order.index(c) if c in order else len(order))}
 
 
-def render_capabilities(root, profiles, mcp_routes, errors):
-    """policy-capabilities.yaml as the profiles render it: the model rules (P2), then the argument rules (P3)."""
+def render_capabilities(root, profiles, mcp_routes, backend_name, errors):
+    """policy-capabilities.yaml: the model rules (P2), then the MCP guardrails (P3, A2)."""
     requires = listener_requires(root, errors)
     rules = llm_rules(root, errors)
     for p in profiles:
@@ -282,33 +313,41 @@ def render_capabilities(root, profiles, mcp_routes, errors):
         refs = "".join(f"    - group: gateway.networking.k8s.io\n      kind: HTTPRoute\n"
                        f"      name: {route}\n      sectionName: {rule}\n" for _, route, rule in targets)
         policies.append((f"capabilities-{cls}", ns.pop(), refs, requires[cls] + [model_rule(cls, profiles)]))
-    for cls, routes in mcp_routes.items():
-        exprs = [argument_rule(p.role, cls, *r) for p in sorted(profiles, key=lambda p: p.role)
-                 if p.data_class == cls for r in p.rules]
-        if not exprs:
-            continue
-        if cls not in requires:
-            errors.append(f"{IDENTITY}: no Require authorization on the {cls} listener to repeat")
-            continue
-        ns = {n for n, _ in routes}
-        if len(ns) != 1:
-            errors.append(f"{MCP}: the {cls} listener's MCP routes span namespaces {sorted(map(str, ns))}")
-            continue
-        refs = "".join(f"    - group: gateway.networking.k8s.io\n      kind: HTTPRoute\n      name: {route}\n"
-                       for _, route in routes)
-        policies.append((f"capabilities-mcp-{cls}", ns.pop(), refs, requires[cls] + exprs))
+    processors = []  # (methods phase, condition, action key, action value)
+    for cls in mcp_routes:
+        for p in sorted(profiles, key=lambda p: p.role):
+            if p.data_class == cls:
+                for target, tool, arg, values in p.rules:
+                    cond, msg = refusal(p.role, cls, target, tool, arg, values)
+                    processors.append(("Request", cond, "reject", msg))
+    processors.append(("Response", "has(mcp.result.content)", "transform", mask_transform()))
+    if len(processors) > 16:
+        errors.append(f"{CAPABILITIES}: {len(processors)} guardrail processors; the CRD takes 16")
+    backend_ns = {ns for routes in mcp_routes.values() for ns, _ in routes}
+    if len(backend_ns) != 1:
+        errors.append(f"{MCP}: the MCP routes span namespaces {sorted(map(str, backend_ns))}")
+    guard = (f"apiVersion: agentgateway.dev/v1alpha1\nkind: AgentgatewayPolicy\nmetadata:\n"
+             f"  name: {GUARDRAILS}\n  namespace: {next(iter(backend_ns), '')}\nspec:\n  targetRefs:\n"
+             f"    - group: agentgateway.dev\n      kind: AgentgatewayBackend\n      name: {backend_name}\n"
+             f"  backend:\n    mcp:\n      guardrails:\n        processors:\n"
+             + "".join(f"          - methods:\n              tools/call: {phase}\n            expression:\n"
+                       f"              condition: '{cond}'\n              {key}: '{value}'\n"
+                       for phase, cond, key, value in processors))
     docs = [f"apiVersion: agentgateway.dev/v1alpha1\nkind: AgentgatewayPolicy\nmetadata:\n"
             f"  name: {name}\n  namespace: {ns}\nspec:\n  targetRefs:\n{refs}"
             f"  traffic:\n    authorization:\n      action: Require\n      policy:\n"
             f"        matchExpressions:\n" + "".join(f"          - '{e}'\n" for e in exprs)
             for name, ns, refs, exprs in policies]
-    text = HEADER + "---\n".join(docs)
+    text = HEADER + "---\n".join(docs + [guard])
     if not errors:
-        # Every expression is written between single quotes: one that held a quote would parse back
-        # as something else, so the file must parse back to exactly what was rendered.
-        held = [d["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"]
-                for d in yaml.safe_load_all(text) if d]
-        if held != [exprs for *_, exprs in policies]:
+        # Everything is written between single quotes: a value that held one would parse back as something
+        # else, so the file must parse back to exactly what was rendered.
+        back = [d for d in yaml.safe_load_all(text) if d]
+        held = [d["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"] for d in back[:len(policies)]]
+        held_guard = [(p["methods"]["tools/call"], p["expression"]["condition"],
+                       *next((k, v) for k, v in p["expression"].items() if k != "condition"))
+                      for p in back[len(policies)]["spec"]["backend"]["mcp"]["guardrails"]["processors"]]
+        if held != [exprs for *_, exprs in policies] or held_guard != processors:
             errors.append(f"{CAPABILITIES}: the rendering does not parse back to its expressions")
     return text
 
@@ -380,7 +419,7 @@ def render(root):
     for p in profiles:
         if p.data_class not in served:
             errors.append(f"{p.path}: no MCP Allow policy in {MCP} serves the {p.data_class} listener")
-    capabilities = render_capabilities(root, profiles, mcp_routes, errors)
+    capabilities = render_capabilities(root, profiles, mcp_routes, backends[0]["metadata"]["name"], errors)
     return (None, errors) if errors else ({MCP: "---\n".join(chunks), CAPABILITIES: capabilities}, [])
 
 

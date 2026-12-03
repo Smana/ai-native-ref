@@ -15,6 +15,31 @@ data:
     maku:
       agentRunPolicies:
         creators: [system:serviceaccount:agent-system:agent-factory]
+      # Used by monitoring only: the broker is a separate release, but its egress-proxy rules render here.
+      networkPolicies:
+        mode: kubernetes
+    # Product dashboards and alerts come from Maku's chart. This repository keeps only four platform
+    # alerts and the Karpenter node-pool dashboard in observability/base/agent-platform.
+    monitoring:
+      alsoCover: [rooms, run-path, gateway, slack]
+      gateway:
+        name: model-gateway
+        namespace: agent-gateway
+      traces:
+        collectorJob: agent-traces-collector
+      rateLimit:
+        domain: agent-router
+        podPrefix: agent-ratelimit
+      prometheusRule:
+        enabled: true
+        kubeStateMetrics: true
+        docsURL: https://maku.build/docs
+      dashboards:
+        enabled: true
+        logs:
+          type: victorialogs
+        traces:
+          uid: VictoriaTraces
     # The factory subchart must be enabled: its Deployment and the four-policy catalog are behind
     # this gate. Without it the factory runs no Maku controller and docs and docs-links do not exist.
     maku-factory:

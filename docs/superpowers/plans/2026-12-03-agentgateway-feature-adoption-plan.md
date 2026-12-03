@@ -42,6 +42,8 @@ There is no shadow or dry-run mode for a local rate limit in 1.8.1 (no such CRD 
 - Task 2 F1: `jwt.aud` is readable in request guardrails on v1.8.1. All six Secret-shaped inputs, including list and object values, answered HTTP 200 with `isError: true`; the fake server saw no call. Prefixed `flux-operator-mcp_get_kubernetes_resources` calls matched the generated two-spelling condition, so F2 needed no fallback.
 - Task 2 CEL: `string(x) == x` raised `guardrail check failed` for lists and objects. `type(x) != string || x.lowerAscii() in [...]` produced the explicit tool error instead. The standalone config loader treats `$1` as an environment reference, so only the wire harness escapes `$` as `$$`; generated Kubernetes expressions retain `$1`.
 - Task 2 masks: compared offline with Maku's local gitleaks v8.30.1 config. GitHub and AWS prefixes/lengths match. The private-key body minimum is 64 characters, generic key/value secrets require at least 10, and JWT padding is capped at two characters; bearer tokens remain deliberately stricter at 20. No Maku files changed.
+- Task 3 F3: `jwt.aud` is readable in target conditions on v1.8.1. Before adoption, the excluded implementer caused `initialize`, `notifications/initialized` and `tools/list` at flux-operator-mcp; with conditions, it caused zero backend requests, while the reviewer still reached the target. FailOpen and all guardrail cases stayed green.
+- Task 3 regression fixture: the invalid-ID bypass case now uses a reviewer's denied `not_granted` tool on its included flux-operator-mcp target. Using the implementer's excluded target would fail earlier with `failed to send message`, bypassing the mcpAuthorization behavior this regression must measure.
 
 ## Three facts the wire test decides
 
@@ -603,7 +605,7 @@ Expected: `PASS` twice, then two `is its profiles' rendering` lines.
 **Interfaces:**
 - Produces: `gen.target_condition(target, profiles) -> str`, e.g. for `runlore-kb`: `["agent-router.triager.internal"].exists(a, a in jwt.aud)`; one line `        condition: '<expr>'` directly under each `      - name: <target>` of the `agent-mcp` backend.
 
-- [ ] **Step 1: the wire case**
+- [x] **Step 1: the wire case**
 
 `fake_mcp.py`: add a third argument and record every request. Line 97 becomes `PORT, OUT, HITS = int(sys.argv[1]), sys.argv[2], sys.argv[3]`; at the top of `do_POST` after `msg = json.loads(...)`:
 
@@ -648,12 +650,12 @@ grep -q 'flux-operator-mcp_' "$tmp/rpc.out" && fail "tools/list names the exclud
 [ -s "$tmp/hits.jsonl" ] && echo "ok    a role with tools on the target reaches it" || fail "the reviewer's tools/list never reached flux-operator-mcp"
 ```
 
-- [ ] **Step 2: run, red**
+- [x] **Step 2: run, red**
 
 Run: `bash scripts/ci/tests/test-agent-capabilities-wire.sh 2>&1 | grep -E 'contact|reaches it'`
 Expected: `FAIL  a role with no tool on flux-operator-mcp still made the gateway contact it: "initialize" …` (today every target is contacted for every caller: #3586, #3708).
 
-- [ ] **Step 3: the generator's unit cases, red**
+- [x] **Step 3: the generator's unit cases, red**
 
 Append to `scripts/ci/tests/test-gen-capabilities.py`, before its final summary:
 
@@ -689,7 +691,7 @@ with tree() as t:
 
 (`import json` at the top of the file if absent.) Run: `python3 scripts/ci/tests/test-gen-capabilities.py 2>&1 | grep -E 'FAIL' | head -5`. Expected: `FAIL every target of the committed backend carries a condition`.
 
-- [ ] **Step 4: the generator**
+- [x] **Step 4: the generator**
 
 Add beside `expression`:
 
@@ -727,7 +729,7 @@ Docstring, after the `tools` paragraph (line 18): `Each target of the backend al
 
 `mcp.yaml:1-6` header comment: append `The targets' \`condition\` lines are generated the same way.`
 
-- [ ] **Step 5: green**
+- [x] **Step 5: green**
 
 ```bash
 python3 scripts/ci/gen-capabilities.py --write && git diff --stat infrastructure/base/agent-gateway/mcp.yaml
@@ -742,7 +744,7 @@ If the wire case stays red with the gateway logging a CEL error on `jwt` (F3): `
 
 `test-agent-mcp-scope.sh:119-122` compares target **names** only: no change.
 
-- [ ] **Step 6: commit**
+- [x] **Step 6: commit**
 
 ```bash
 git add scripts infrastructure/base/agent-gateway

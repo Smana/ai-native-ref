@@ -67,6 +67,11 @@ cp "$ROOT/scripts/ci/gen-capabilities.py" "$tmp/root/scripts/ci/"
 prof="$tmp/root/infrastructure/base/agent-gateway/profiles/reviewer.internal.yaml"
 sed -i 's/^models: .*/models: [tier-standard, tier-light]/' "$prof"
 grep -q '^models: \[tier-standard, tier-light\]$' "$prof" || { echo "cannot narrow $prof" >&2; exit 1; }
+python3 - "$tmp/root/infrastructure/base/agent-gateway/profiles/implementer.internal.yaml" <<'PY' || { echo "cannot narrow the implementer profile" >&2; exit 1; }
+import sys, yaml
+p = yaml.safe_load(open(sys.argv[1])); del p["tools"]["flux-operator-mcp"]
+yaml.safe_dump(p, open(sys.argv[1], "w"), sort_keys=False)
+PY
 python3 "$tmp/root/scripts/ci/gen-capabilities.py" --write "$tmp/root" >/dev/null || { echo "the generator refused the test profile" >&2; exit 1; }
 
 cat > "$tmp/fake.py" <<'PY'
@@ -104,7 +109,7 @@ python3 "$tmp/fake.py" "$up_port" "$tmp/upstream.jsonl" & fake_pid=$!
 cat > "$tmp/fake_mcp.py" <<'PY'
 """Stands in for flux-operator-mcp: answers the handshake, lists two tools, records each tools/call."""
 import http.server, json, sys
-PORT, OUT = int(sys.argv[1]), sys.argv[2]
+PORT, OUT, HITS = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 TOOLS = [{"name": n, "inputSchema": {"type": "object"}} for n in ("search_flux_docs", "get_kubernetes_resources")]
 class Handler(http.server.BaseHTTPRequestHandler):
     def reply(self, code, body=b"", kind="application/json"):
@@ -115,6 +120,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_POST(self):
         msg = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+        with open(HITS, "a") as f:
+            f.write(json.dumps(msg.get("method") if isinstance(msg, dict) else "batch") + "\n")
         if "id" not in msg:  # a notification
             return self.reply(202)
         method = msg.get("method")
@@ -146,7 +153,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 PY
-python3 "$tmp/fake_mcp.py" "$mcp_port" "$tmp/mcp.jsonl" & mcp_pid=$!
+python3 "$tmp/fake_mcp.py" "$mcp_port" "$tmp/mcp.jsonl" "$tmp/hits.jsonl" & mcp_pid=$!
 
 # --- The gateway: the internal listener's JWT, its model route's three rules, anthropic.yaml's backend
 #     policy and the rendered capabilities-internal, as the controller would attach them. ---
@@ -203,6 +210,9 @@ guard = next((d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]
 # exist: the host does not resolve. The target is kept as committed, host and all, and the backend's
 # failureMode is the committed one, so the cases below prove an absent RunLore drops its own tools only.
 backend = next(d for d in mcp_docs if d["kind"] == "AgentgatewayBackend")["spec"]["mcp"]
+cond = {t["name"]: t.get("condition") for t in backend["targets"]}
+def with_condition(target):
+    return {**target, **({"condition": cond[target["name"]]} if cond.get(target["name"]) else {})}
 kb = next(t for t in backend["targets"] if t["name"] == "runlore-kb")["static"]
 kb_target = {"name": "runlore-kb", "mcp": {"host": f"http://{kb['host']}:{kb['port']}{kb['path']}"}}
 failure_mode = {"FailOpen": "failOpen", "FailClosed": "failClosed"}[backend["failureMode"]]
@@ -218,7 +228,8 @@ routes.append({"name": "mcp",
                "policies": mcp_policies,
                "backends": [{"mcp": {"prefixMode": "always", "statefulMode": "stateless", "failureMode": failure_mode,
                                      "targets": [
-                   {"name": "flux-operator-mcp", "mcp": {"host": f"http://127.0.0.1:{mcp_port}/mcp"}}, kb_target]}}]})
+                   with_condition({"name": "flux-operator-mcp", "mcp": {"host": f"http://127.0.0.1:{mcp_port}/mcp"}}),
+                   with_condition(kb_target)]}}]})
 jwt = listener["spec"]["traffic"]["jwtAuthentication"]["providers"][0]
 config = {
     "config": {"adminAddr": f"127.0.0.1:{admin}", "readinessAddr": f"127.0.0.1:{ready}", "statsAddr": f"127.0.0.1:{stats}"},
@@ -361,6 +372,13 @@ grep -q 'flux-operator-mcp_search_flux_docs' "$tmp/rpc.out" \
 grep -q 'runlore-kb_' "$tmp/rpc.out" && fail "tools/list names runlore-kb tools for the reviewer, or for an unreachable target"
 grep -q 'flux-operator-mcp_get_kubernetes_resources' "$tmp/rpc.out" \
   && echo "ok    the constrained tool is still listed (gate item 4)" || fail "tools/list lost get_kubernetes_resources"
+echo "conditional targets (A3)"
+: > "$tmp/hits.jsonl"; rpc agent-router.implementer.internal '{"jsonrpc": "2.0", "id": 3, "method": "tools/list"}' >/dev/null
+[ -s "$tmp/hits.jsonl" ] && fail "a role with no tool on flux-operator-mcp still made the gateway contact it: $(tr '\n' ' ' < "$tmp/hits.jsonl")" \
+  || echo "ok    a role with no tool on a target does not make the gateway contact it"
+grep -q 'flux-operator-mcp_' "$tmp/rpc.out" && fail "tools/list names the excluded target's tools"
+: > "$tmp/hits.jsonl"; rpc $R '{"jsonrpc": "2.0", "id": 3, "method": "tools/list"}' >/dev/null
+[ -s "$tmp/hits.jsonl" ] && echo "ok    a role with tools on the target reaches it" || fail "the reviewer's tools/list never reached flux-operator-mcp"
 # One call in the 2026-07-28 revision: stateless, no initialize, the method in a header too.
 d="$(curl -s -o "$tmp/discover.out" -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/mcp" \
   -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' \
@@ -419,12 +437,12 @@ passes "a GET passes the rule (the stateless backend answers it)" "$(curl -s -o 
   "http://127.0.0.1:$gw_port/mcp" -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'accept: text/event-stream')"
 
 # GHSA-qm3r-hhvc-62cp (fixed in 1.7.0): a tools/call with an invalid id skipped mcpAuthorization. The
-# implementer's Allow list does not grant get_kubernetes_resources; the fake server echoes any id, so
-# only the gateway stands between the call and the server.
-I=agent-router.implementer.internal
+# reviewer's Allow list does not grant not_granted on its included flux-operator-mcp target; the fake server
+# echoes any id, so only the gateway stands between the call and the server.
+I=agent-router.reviewer.internal
 denied_id() {  # denied_id <what> <id as raw JSON>
   local got
-  got="$(rpc $I "{\"jsonrpc\": \"2.0\", \"id\": $2, \"method\": \"tools/call\", \"params\": {\"name\": \"flux-operator-mcp_get_kubernetes_resources\", \"arguments\": {\"apiVersion\": \"v1\", \"kind\": \"Pod\"}}}")"
+  got="$(rpc $I "{\"jsonrpc\": \"2.0\", \"id\": $2, \"method\": \"tools/call\", \"params\": {\"name\": \"flux-operator-mcp_not_granted\", \"arguments\": {\"apiVersion\": \"v1\", \"kind\": \"Pod\"}}}")"
   if [ "${got#* }" != "-" ]; then fail "$1: the server saw the call: $got"; return; fi
   grep -q '"isError":false' "$tmp/rpc.out" && { fail "$1: the client got a tool result: $(head -c 200 "$tmp/rpc.out")"; return; }
   echo "ok    $1 (${got%% *}, the server saw no call)"

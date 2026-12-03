@@ -13,6 +13,7 @@ Run: python3 scripts/ci/tests/test-gen-capabilities.py
 import contextlib
 import importlib.util
 import io
+import json
 import pathlib
 import re
 import shutil
@@ -379,6 +380,34 @@ for name, change, needle in [
     ("no profiles at all", lambda t: shutil.rmtree(t / gen.PROFILES), "profiles: no profile"),
 ]:
     refused(name, change, needle)
+
+print("conditional targets (A3)")
+
+
+def conditions(root):
+    backend = next(d for d in yaml.safe_load_all(mcp(root).read_text()) if d and d["kind"] == "AgentgatewayBackend")
+    return {t["name"]: t.get("condition") for t in backend["spec"]["mcp"]["targets"]}
+
+
+got = conditions(ROOT)
+check("every target of the committed backend carries a condition", all(got.values()), str(got))
+check("runlore-kb is conditional on the one audience whose profile names it",
+      got["runlore-kb"] == '["agent-router.triager.internal"].exists(a, a in jwt.aud)', str(got["runlore-kb"]))
+check("a target every profile names lists all eight audiences, internal first then public, roles in name order",
+      got["flux-operator-mcp"] == json.dumps([f"agent-router.{r}.{c}" for c in ("internal", "public")
+                                              for r in ("implementer", "reviewer", "tester", "triager")])
+      + ".exists(a, a in jwt.aud)", str(got["flux-operator-mcp"]))
+with tree() as t:
+    edit(t, "triager.internal.yaml", lambda d: d["tools"].pop("runlore-kb"))
+    code, out = run(t, "--write")
+    check("a target no profile names is refused: it would be contacted for no one", code == 1 and "no profile names runlore-kb" in out, out)
+with tree() as t:
+    text = mcp(t).read_text().replace("        condition: '[\"agent-router.triager.internal\"].exists(a, a in jwt.aud)'\n", "")
+    mcp(t).write_text(text)
+    code, out = run(t)
+    check("a condition removed by hand is drift", code == 1 and "differs from its profiles' rendering" in out, out)
+    code, out = run(t, "--write")
+    check("--write puts it back", code == 0 and conditions(t) == got, out)
 
 if FAILURES:
     print(f"\n{len(FAILURES)} failure(s)")

@@ -563,6 +563,25 @@ place, under a suspended Kustomization (Part F's method); the next Opus run fire
 The run's model call fails with a 502 whose body says `invalid type: sequence, expected a string`.
 Agentgateway parses a Chat Completions message's `content` as a string. Mistral, asked to reason (`reasoning_effort` other than `none`), returns `content` as a list of chunks. The transformation in `infrastructure/base/agent-gateway/mistral.yaml` sets `reasoning_effort` to `"none"`; Kimi is unaffected, its reasoning arrives in a separate `reasoning_content` string. The gateway's access log for the run shows the 502 on `/v1/chat/completions`.
 
+## MCP session seed (Envoy AI Gateway)
+
+This guards the Envoy AI Gateway controller, which no longer serves any agent MCP traffic since phase H
+(#2429); agentgateway federates with `sessionRouting: Stateless`. Keep it while that controller runs
+`ai-gateway`.
+
+```bash
+kubectl get pods -n envoy-ai-gateway-system -l app.kubernetes.io/instance=envoy-ai-gateway,app.kubernetes.io/name=ai-gateway-helm -o json \
+  | jq -r '[.items[].spec.containers[].args[]? | select(startswith("--mcpSessionEncryptionSeed="))
+           | sub("^--mcpSessionEncryptionSeed="; "")
+           | if . == "default-insecure-seed" then "INSECURE" elif length == 48 then "generated" else "length \(length)" end]
+           | unique | join(",")'
+```
+
+Expected: `generated`, never the value itself. `INSECURE` means the HelmRelease's `valuesFrom`
+(`ai-gateway-mcp-session-seed`, key `seed`) no longer reaches the chart: stop, every MCP session ID
+is encrypted with a published seed. `length N` means the value is not the 48-character `Password`
+generator's. An empty output means the flag moved: read the pod's args by hand.
+
 ## Results
 
 > Every round below predates phase H (#2429): the agent rows ran on Envoy's agent-router in

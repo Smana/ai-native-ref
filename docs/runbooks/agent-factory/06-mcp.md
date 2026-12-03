@@ -1,41 +1,42 @@
 # 06 — MCP tools
 
-Proves that agentgateway's MCP federation (one `AgentgatewayBackend`, `agent-mcp`, behind a route
-and an `Allow` list per listener, `public` and `internal`, in `infrastructure/base/agent-gateway/mcp.yaml`)
-exposes exactly the tools each role/class
-combination should see — `public` carries no cluster-read tool for any role (documentation plus the
-role's `room_*` tools), `internal` adds real cluster-read tools but keeps logs off-limits to the
-implementer role — and that the backing
-`flux-operator-mcp` ServiceAccount's own Kubernetes RBAC excludes secrets, independent of what the
-gateway's `Allow` lists permit. See [README.md](README.md) for prerequisites; run
-[00](README.md#runbook-00-one-time-cluster-setup) first.
+A triager run of the internal class has two MCP servers. `platform` is the broker's room tools on
+`room-broker:8090`. `cluster` is agentgateway's federation of the platform's read-only servers
+(`agent-mcp`, behind the `internal` listener of `agent-router`), which the run calls with its own
+token of audience `agent-router.triager.internal`. Every other run has `platform` only.
 
-> **Since R3 (#376), this runbook describes the pre-R3 path.** Runs created by Maku's run-controller call the room tools on `room-broker:8090` directly, authenticated by TokenReview (`roomTools.auth: tokenreview` in `infrastructure/base/room-broker/helmrelease.yaml`), and do not reach agentgateway's MCP federation, `flux-operator-mcp` or the VictoriaMetrics/VictoriaLogs MCPs.
+```mermaid
+flowchart LR
+  subgraph run["Triager run (internal)"]
+    H["Harness"]
+  end
+  H -- "platform" --> B["room-broker :8090"]
+  H -- "cluster" --> G["agent-router :8081 /mcp"]
+  G --> F["flux-operator-mcp"]
+  G --> VM["mcp-victoriametrics"]
+  G --> VL["mcp-victorialogs"]
+```
+
+This runbook proves four things:
+
+1. a triager run reads cluster state, a metric and a log line through the gateway, under its own trace;
+2. the gateway grants it exactly `infrastructure/base/agent-gateway/profiles/triager.internal.yaml`,
+   refuses a Secret read as a tool error and masks secret-shaped output;
+3. a run of another role has no `cluster` server and no way to the route;
+4. `flux-operator-mcp`'s own RBAC excludes secrets, whatever the gateway allows.
+
+The probe sandbox (`scripts/ops/k8s/agent-probe.yaml`) still reaches the same route with an
+implementer's token: steps 5 and 6 use it for the denials a real run never attempts.
 
 ## Prerequisites
 
-- Runbook 00 done. No owner action.
+- Runbook 00 done. See [README.md](README.md).
+- The broker release sets `runController.clusterTools`
+  (`kubectl get helmrelease -n agent-system room-broker -o jsonpath='{.spec.values.runController.clusterTools.url}'`
+  prints `http://agent-router.agent-gateway.svc.cluster.local:8081/mcp`).
+- agentgateway runs v1.8.1 (the "Live checklist" below, U1).
 
 ## Steps
-
-### Step 0 — the MCP session seed is the generated one
-
-This guards the Envoy AI Gateway controller, which no longer serves any agent MCP traffic since phase H
-(#2429); agentgateway federates with `sessionRouting: Stateless`. Keep it while that controller runs
-`ai-gateway`.
-
-```bash
-kubectl get pods -n envoy-ai-gateway-system -l app.kubernetes.io/instance=envoy-ai-gateway,app.kubernetes.io/name=ai-gateway-helm -o json \
-  | jq -r '[.items[].spec.containers[].args[]? | select(startswith("--mcpSessionEncryptionSeed="))
-           | sub("^--mcpSessionEncryptionSeed="; "")
-           | if . == "default-insecure-seed" then "INSECURE" elif length == 48 then "generated" else "length \(length)" end]
-           | unique | join(",")'
-```
-
-Expected: `generated`, never the value itself. `INSECURE` means the HelmRelease's `valuesFrom`
-(`ai-gateway-mcp-session-seed`, key `seed`) no longer reaches the chart: stop, every MCP session ID
-is encrypted with a published seed. `length N` means the value is not the 48-character `Password`
-generator's. An empty output means the flag moved: read the pod's args by hand.
 
 ### Step 1 — the routes are accepted
 
@@ -45,65 +46,78 @@ kubectl get httproute -n agent-system agentgateway-mcp-public agentgateway-mcp-i
   -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.parents[*].conditions[?(@.type=="Accepted")].status}{"\n"}{end}'
 ```
 
-Expected: both Kustomizations `Ready=True`; both routes `True`. If one is not, read its condition message before
-continuing.
+Expected: both Kustomizations `Ready=True`; both routes `True`.
 
-### Step 2 — SC-08 (no API route from a run), quick recheck
+### Step 2 — a triager run gets the `cluster` server, its token and its egress rule
 
 ```bash
-RUN=$(task agent:run -- --role implementer --class public --task "Run 'sleep 300' in the terminal, then finish. Change nothing." | tail -1)
+RUN=$(task agent:run -- --role triager --class internal --task "List the Flux Kustomizations that are not Ready, then query VictoriaLogs for one error line from the flux-system namespace in the last hour. Report both in the room. Change nothing." | tail -1)
 kubectl wait -n agents agentrun/$RUN --for=jsonpath='{.status.phase}'=Running --timeout=15m
-kubectl exec -n agents $RUN -c harness -- ls /var/run/secrets/kubernetes.io ; echo "exit=$?"
-kubectl delete agentrun -n agents $RUN --wait
+kubectl get pod -n agents $RUN -o json | jq -r '.spec.volumes[].projected.sources[]?.serviceAccountToken | select(.) | .audience'
+kubectl get pod -n agents $RUN -o json | jq -r '.spec.containers[].env[]? | select(.name|startswith("CLUSTER_MCP")) | "\(.name)=\(.value)"'
+kubectl get networkpolicy -n agents -o json | jq -r --arg r "$RUN" '.items[] | select(.metadata.name|contains($r)) | .spec.egress[] | select(any(.ports[]?; .port==8081)) | .to'
 ```
 
-Expected: `No such file or directory`, `exit=2` (already proven in runbook 01; kept here since it
-gates whether the rest of this runbook's tool checks mean anything).
+Expected: three audiences, one of them `agent-router.triager.internal`; `CLUSTER_MCP_URL` (the URL
+above) and `CLUSTER_MCP_TOKEN_FILE`; one egress peer selecting namespace `agent-gateway` and pods
+labelled `gateway.networking.k8s.io/gateway-name: agent-router`.
 
-### Step 3 — SC-17 (MCP half): `public` has no cluster-read tool
+### Step 3 — the run reads through the gateway, under its trace
+
+```bash
+kubectl wait -n agents agentrun/$RUN --for=jsonpath='{.status.phase}'=Succeeded --timeout=30m
+kubectl logs -n agent-gateway -l gateway.networking.k8s.io/gateway-name=agent-router --since=40m \
+  | grep "$RUN" | grep -o 'mcp[^ ]*tool[^ ]*=[^ ]*' | sort | uniq -c
+```
+
+Expected: at least one `flux-operator-mcp` tool (`get_kubernetes_resources` or `get_flux_instance`)
+and one `mcp-victorialogs` tool, each `http.status=200`; the room holds the run's report. In the
+run page's trace, the gateway's `tools/call` spans sit under the run's span (the harness sends
+`traceparent` to `cluster` as to `platform`).
+
+### Step 4 — another role has no `cluster` server and no route
+
+```bash
+OTHER=$(task agent:run -- --role implementer --class internal --task "Run 'sleep 300' in the terminal, then finish. Change nothing." | tail -1)
+kubectl wait -n agents agentrun/$OTHER --for=jsonpath='{.status.phase}'=Running --timeout=15m
+kubectl get pod -n agents $OTHER -o json | jq -r '[.spec.containers[].env[]? | select(.name|startswith("CLUSTER_MCP"))] | length'
+kubectl get pod -n agents $OTHER -o json | jq -r '.spec.volumes[].projected.sources[]?.serviceAccountToken | select(.) | .audience'
+kubectl exec -n agents $OTHER -c harness -- sh -c 'curl -s -m 5 -o /dev/null -w "%{http_code}\n" http://agent-router.agent-gateway.svc.cluster.local:8081/mcp; echo "exit=$?"'
+kubectl exec -n agents $OTHER -c harness -- ls /var/run/secrets/kubernetes.io ; echo "exit=$?"
+kubectl delete agentrun -n agents $OTHER --wait
+```
+
+Expected: `0`; no `agent-router.*` audience; the curl times out (`000`, `exit=28`): the run's policy
+holds no rule to the gateway; `No such file or directory` (SC-08: no API token in a run).
+
+### Step 5 — what the gateway grants and refuses
 
 ```bash
 kubectl apply -f "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe.yaml
 kubectl wait -n agents sandbox/agent-probe --for=condition=Ready --timeout=10m
 kubectl cp "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe-mcp.sh agents/agent-probe:/tmp/mcp.sh -c probe
 kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh public tools/list | grep -o '"name":"[^"]*"'
-```
-
-Expected: exactly the three documentation tools `flux-operator-mcp_search_flux_docs`,
-`mcp-victoriametrics_documentation` and `mcp-victorialogs_documentation`. No `get_kubernetes_*`, no
-`query`, no other tool. agentgateway names every tool `<target>_<tool>` (`prefixMode: Always`), the
-target being the server's name in `agent-mcp`.
-
-No `room-broker_*` tool for the probe: the broker answers only a live run's `sub` (403 otherwise), and
-`failureMode: FailOpen` drops a refusing target from the list. A real implementer run also sees
-`room-broker_room_read`, `room-broker_room_post`, `room-broker_room_progress` and
-`room-broker_room_handoff`. `scripts/ops/k8s/agentgateway-poc-checks.py` asserts the same set (L3).
-
-### Step 4 — `internal` adds real read tools, gated by role
-
-```bash
 kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal tools/list | grep -o '"name":"[^"]*"'
+kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal tools/call '{"name":"flux-operator-mcp_get_kubernetes_logs","arguments":{"name":"octo-sts","namespace":"agent-system"}}'
+kubectl logs -n agent-gateway -l gateway.networking.k8s.io/gateway-name=agent-router --since=2m | grep 'authorization denied for tool'
+kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal-reviewer tools/call '{"name":"flux-operator-mcp_get_kubernetes_resources","arguments":{"apiVersion":"v1","kind":"Secret"}}'
 ```
 
-Expected (the probe is an `implementer`):
+Expected:
 
-| Backend | Implementer sees | Never |
-|---|---|---|
-| `flux-operator-mcp` | `search_flux_docs`, `get_flux_instance`, `get_kubernetes_api_versions`, `get_kubernetes_metrics` | `get_kubernetes_logs`, `get_kubernetes_resources` |
-| `mcp-victoriametrics` | 13 tools | `tsdb_status`, `active_queries`, `top_queries` |
-| `mcp-victorialogs` | `documentation` only | the query tools |
-| `room-broker` | `room_read`, `room_post`, `room_progress`, `room_handoff` (a live run only, as in Step 3) | `room_verdict` |
+| Call | Answer |
+|---|---|
+| `public` list | exactly `flux-operator-mcp_search_flux_docs`, `mcp-victoriametrics_documentation`, `mcp-victorialogs_documentation` (SC-17: no cluster-read tool on `public`) |
+| `internal` list (the probe is an implementer) | 4 Flux tools without `get_kubernetes_resources` and `get_kubernetes_logs`, 13 VictoriaMetrics tools without `tsdb_status`, `active_queries`, `top_queries`, VictoriaLogs' `documentation` only, no `runlore-kb_` tool |
+| the implementer's logs call | JSON-RPC `-32602`, `unknown resource`; one proxy log line `mcp: authorization denied for tool` naming it (SC-12) |
+| the reviewer's Secret read | `HTTP 200`, `"isError":true`, a message naming `kind`; nothing in `flux-operator-mcp`'s log |
 
-Other roles, from their profiles in `infrastructure/base/agent-gateway/profiles/` (rendered into `mcp.yaml`'s Allow lists): reviewer, tester and triager also
-get `get_kubernetes_resources`, `get_kubernetes_logs` and the VictoriaLogs query tools. Room tools:
-reviewer `room_read`, `room_post`, `room_progress`, `room_verdict`; tester all five; triager `room_read`, `room_post`, `room_progress`,
-`room_handoff`.
+Tools are named `<target>_<tool>` (`prefixMode: Always`). Other roles' sets are their profiles in
+`infrastructure/base/agent-gateway/profiles/`.
 
-### Step 5 — SC-12: an implementer is denied the logs tool by the gateway, and the backend SA has no secrets access
+### Step 6 — the backend's own floor
 
 ```bash
-kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal tools/call '{"name":"flux-operator-mcp_get_kubernetes_logs","arguments":{"name":"octo-sts","namespace":"agent-system"}}'
-kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal-reviewer tools/call '{"name":"flux-operator-mcp_get_kubernetes_logs","arguments":{"name":"octo-sts","namespace":"agent-system"}}'
 kubectl auth can-i get secrets --as=system:serviceaccount:agent-system:flux-operator-mcp -A
 kubectl auth can-i get pods --subresource=log --as=system:serviceaccount:agent-system:flux-operator-mcp -n flux-system
 kubectl auth can-i get pods --subresource=log --as=system:serviceaccount:agent-system:flux-operator-mcp -n security
@@ -141,6 +155,7 @@ are `internal`-only; `public` sees documentation and room tools regardless of ro
 
 ```bash
 kubectl delete -f "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe.yaml
+kubectl delete agentrun -n agents $RUN --ignore-not-found
 ```
 
 ## Live checklist: agentgateway 1.8.1 (written 2026-12-03, not yet run)
@@ -160,12 +175,24 @@ wire tests already hold each line against the real proxy (`scripts/ci/tests/test
 | U8 | The liveness probe is the post-renderer's | `kubectl get deploy -n agentgateway-system agentgateway -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.path}'` | `/readyz` |
 | U9 | A budget outage admits the call | runbook 04's store-outage step | the wait before admission, recorded (`policy-budgets.yaml` says 10 s on 1.6) |
 
-Until Maku's cluster tools ship, the probe is the only caller of this path (see the note at the top).
+The probe remains the denial-test caller; triager runs use the same route through `clusterTools`.
 
 ## Results
 
-> Every round below predates phase H (#2429): it ran against Envoy's MCPRoutes, whose tool names
-> read `<server>__<tool>` and whose denial was `access denied`, HTTP 403.
+> The rounds below Round 8 predate phase H (#2429) and Maku's cluster tools: they ran the probe
+> against Envoy's MCPRoutes, whose tool names read `<server>__<tool>` and whose denial was
+> `access denied`, HTTP 403. Their step numbers are the old runbook's.
+
+### Round 8 — not yet run (triager path, agentgateway 1.8.1)
+
+| Step | Expected | Observed | Pass/Fail |
+|---|---|---|---|
+| 1 — routes accepted | `Ready=True`, both `True` | | |
+| 2 — token, env, egress rule | audience `agent-router.triager.internal`; `CLUSTER_MCP_*`; one peer to `agent-router` on 8081 | | |
+| 3 — reads under the run's trace | a Flux tool and a VictoriaLogs tool, 200; spans under the run | | |
+| 4 — another role | no `cluster` server, no audience, no route | | |
+| 5 — grants and refusals | the four rows above | | |
+| 6 — RBAC floor | `no`, `yes`, `no`, `no`, `no`, `no` | | |
 
 ### Round 7 — gcp-0, 2026-09-30 (`integration/agent-factory` @ `a2c645ba`)
 
@@ -186,7 +213,7 @@ Until Maku's cluster tools ship, the probe is the only caller of this path (see 
 | 0 — MCP session seed | generated | | |
 | 1 — routes accepted | `Ready=True`, both `True` | `agent-mcp` `SUSPENDED=False READY=True`; both `agent-mcp-internal` and `agent-mcp-public` MCPRoutes `Accepted=True` | PASS |
 | 2 — SC-08 recheck | No `kubernetes.io` dir | Run `xplane-run-n6uymuev`: `ls: cannot access '/var/run/secrets/kubernetes.io': No such file or directory`, exit=2 | PASS |
-| 3 — `public` tools | Exactly 3 docs tools | `flux-operator-mcp__search_flux_docs`, `mcp-victoriametrics__documentation`, `mcp-victorialogs__documentation` — exactly 3, no `get_kubernetes_*`, no `query` | PASS |
+| 3 — `public` tools | Exactly 3 docs tools | `flux-operator-mcp__search_flux_docs`, `mcp-victorialogs__documentation`, `mcp-victoriametrics__documentation` — exactly 3, no `get_kubernetes_*`, no `query` | PASS |
 | 4 — `internal` tools | Implementer: no logs tool; full VM set; VL docs only | 5 flux tools (`search_flux_docs`, `get_flux_instance`, `get_kubernetes_api_versions`, `get_kubernetes_resources`, `get_kubernetes_metrics`, no `get_kubernetes_logs`); all 13 `mcp-victoriametrics` tools; only `mcp-victorialogs__documentation` | PASS |
 | 5 — SC-12 denial | Refused | `flux-operator-mcp__get_kubernetes_logs` call → `access denied`, HTTP 403 (the bare, unprefixed name instead fails with a generic 400 before authz runs — see correction above) | PASS |
 | 5 — RBAC | `no` (secrets), `yes` (pods/log) | `can-i get secrets --as=...flux-operator-mcp -A` → `no`; `can-i get pods/log` → `yes` | PASS | <!-- pragma: allowlist secret -->

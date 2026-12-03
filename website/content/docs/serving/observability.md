@@ -61,13 +61,14 @@ Both dashboards live in Grafana folder `llm` (`apps/base/ai/llm/grafana-folder.y
 
 ## Shared Victoria wiring for Maku {#agents}
 
-On this host, `observability/base/agent-platform/` wires Maku's `maku_factory_*`, `maku_rooms_*`, and `agentgateway` signals into the same Victoria stack:
+On this host, Maku's chart owns the product dashboards and alerts; ai-native-ref wires them into the same Victoria stack:
 
 | Signal | Manifest path on this host |
 |---|---|
-| Grafana dashboards (`agent-run`, `agent-fleet`, `agents-overview`, `agent-room`, `agent-gateway`, `agent-identity`, `agent-factory`) | `observability/base/agent-platform/` |
-| Factory and gateway alert rules (`VMRule`) | `observability/base/agent-platform/vmrule-agent-factory.yaml`, `observability/base/agent-platform/vmrule.yaml` |
+| Seven chart dashboards as Grafana `configMapRef` objects; the inline Agents node-pool page | `observability/base/agent-platform/` |
+| Chart dashboard and product-rule values on the umbrella release | `tooling/base/agent-factory/helm-values-configmap.yaml` |
+| Four platform-owned alert rules | `observability/base/agent-platform/vmrule-platform.yaml` |
 | Metadata-only OTel trace gate (`agent-traces-collector`) | `observability/base/agent-platform/agent-traces-collector.yaml` |
-| `agentgateway` → `gen_ai_*` cache-token scrape relabelling | `infrastructure/base/agent-gateway/vmpodscrape.yaml` |
+| Upstream `agentgateway_*` scrape names and Maku's `job` labels, without metric relabelling | `infrastructure/base/agent-gateway/vmpodscrape.yaml` |
 
 Full Maku metric definitions, alert runbooks, and standalone observability setup live on Maku's documentation site: [Install › Observability]({{< maku "install/observability/" >}}), [Reference › Metrics]({{< maku "reference/metrics/" >}}), and [Reference › Alerts]({{< maku "reference/alerts/" >}}).

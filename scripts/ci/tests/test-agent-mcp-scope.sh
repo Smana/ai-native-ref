@@ -114,7 +114,7 @@ else:
     if mcp.get("prefixMode") != "Always":
         errors.append("agent-mcp backend: prefixMode must be Always, so tools read <target>_<tool>")
     if mcp.get("sessionRouting") != "Stateless":
-        errors.append("agent-mcp backend: sessionRouting must be Stateless (#3834, #3622)")
+        errors.append("agent-mcp backend: sessionRouting must be Stateless (#3622)")
     if any(t["name"] == "runlore-kb" for t in mcp["targets"]) and mcp.get("failureMode") != "FailOpen":
         errors.append("agent-mcp backend: failureMode must stay FailOpen while runlore-kb is a target (a down RunLore drops its own tools only)")
     names = {t["name"] for t in mcp["targets"]}

@@ -39,6 +39,9 @@ There is no shadow or dry-run mode for a local rate limit in 1.8.1 (no such CRD 
 - Task 1 baseline: with `json(request.body).model`, a gzip Chat Completions body without `x-ar-model` answered `403`; a body above the 8 MiB frontend buffer answered `403`.
 - Task 1 adopted: with `llm.requestModel`, the same gzip body answered `200` and reached the expected alias; the oversized body answered `413`. The no-model, repeated-header and header-precedence regression cases all passed on the real v1.8.1 proxy.
 - Execution is offline: no release, schema or registry lookup may use the network. Facts not available in local artifacts are recorded as blocked instead of fetched.
+- Task 2 F1: `jwt.aud` is readable in request guardrails on v1.8.1. All six Secret-shaped inputs, including list and object values, answered HTTP 200 with `isError: true`; the fake server saw no call. Prefixed `flux-operator-mcp_get_kubernetes_resources` calls matched the generated two-spelling condition, so F2 needed no fallback.
+- Task 2 CEL: `string(x) == x` raised `guardrail check failed` for lists and objects. `type(x) != string || x.lowerAscii() in [...]` produced the explicit tool error instead. The standalone config loader treats `$1` as an environment reference, so only the wire harness escapes `$` as `$$`; generated Kubernetes expressions retain `$1`.
+- Task 2 masks: compared offline with Maku's local gitleaks v8.30.1 config. GitHub and AWS prefixes/lengths match. The private-key body minimum is 64 characters, generic key/value secrets require at least 10, and JWT padding is capped at two characters; bearer tokens remain deliberately stricter at 20. No Maku files changed.
 
 ## Three facts the wire test decides
 
@@ -226,7 +229,7 @@ Today a profile's `{name, when}` renders a route-level `Require` in `capabilitie
   - a document named `guardrails-mcp` in `policy-capabilities.yaml`, targeting `AgentgatewayBackend/agent-mcp`.
 - Removes: `argument_rule`, and every `capabilities-mcp-<listener>` document.
 
-- [ ] **Step 1: the fake server returns secrets; the harness maps the guardrail**
+- [x] **Step 1: the fake server returns secrets; the harness maps the guardrail**
 
 In `fake_mcp.py` (line 119), replace the `tools/call` result:
 
@@ -253,7 +256,7 @@ if guard:  # absent until the generator renders it: the Secret and masking cases
 
 (`phase.lower()` if the schema grep in "Field names" shows lower-case phases; drop `.lower()` otherwise.)
 
-- [ ] **Step 2: the cases**
+- [x] **Step 2: the cases**
 
 Replace lines 286-294 (the six `expect "kind … is refused 403 …"` lines) with:
 
@@ -294,12 +297,12 @@ expect "a result with nothing secret-shaped is untouched" '200 {"query":"Secret"
 grep -q '"text":"ok"' "$tmp/rpc.out" && echo "ok    its text is the server's" || fail "a clean result was rewritten: $(head -c 200 "$tmp/rpc.out")"
 ```
 
-- [ ] **Step 3: run, red**
+- [x] **Step 3: run, red**
 
 Run: `bash scripts/ci/tests/test-agent-capabilities-wire.sh 2>&1 | grep -E 'refused|masked|still carries'`
 Expected: the six `refused` lines `FAIL` (`want HTTP 200 with isError …, got '200 {…}'`: with no guardrail the server sees the call), and the masking lines `FAIL` (`still carries hunter2hunter2`).
 
-- [ ] **Step 4: the generator's unit cases, red**
+- [x] **Step 4: the generator's unit cases, red**
 
 `scripts/ci/tests/test-gen-capabilities.py`: line 72, the filter `not d["metadata"]["name"].startswith("capabilities-mcp-")` becomes `d["metadata"]["name"].startswith("capabilities-") `. Replace the block from `print("argument rules (P3)")` (line 210) to the end of the `gen.argument_rule(...)` check (line 250) with:
 
@@ -368,7 +371,7 @@ The refusal cases at lines 311-330 (`a when of another form`, …) stay: the pro
 
 Run: `python3 scripts/ci/tests/test-gen-capabilities.py 2>&1 | grep -c FAIL`. Expected: an `AttributeError: module … has no attribute 'refusal'` (or a non-zero count).
 
-- [ ] **Step 5: the generator**
+- [x] **Step 5: the generator**
 
 Replace `argument_rule` (lines 121-126):
 
@@ -476,7 +479,7 @@ Docstring lines 28-33: replace `each renders one Require into policy-capabilitie
 
 Profiles, line 3 of `reviewer.internal.yaml`, `tester.internal.yaml`, `triager.internal.yaml`: `a call carrying the value it excludes answers 403.` becomes `a call carrying a value it excludes answers a tool error.`
 
-- [ ] **Step 6: green on the generator, then the wire**
+- [x] **Step 6: green on the generator, then the wire**
 
 ```bash
 python3 scripts/ci/gen-capabilities.py --write
@@ -495,7 +498,7 @@ Fallbacks, by symptom:
 | A mask case fails on one shape | regex syntax | fix that row; the unit case for the row must stay green |
 | The masked result loses `"type":"image"` | `merge`/`map` rebuilt the list wrongly | read `$tmp/rpc.out`; the transform must return the non-text item unchanged (`: i`) |
 
-- [ ] **Step 7: the gate and the scope suite**
+- [x] **Step 7: the gate and the scope suite**
 
 `scripts/ci/flux-schema/assert-agent-gateway.py:301-310`, replace `argument_rule`:
 
@@ -576,7 +579,7 @@ if got != EXPECTED_ARGUMENT_RULES:
 
 Line 10 of that file: `the profiles' when and policy-capabilities.yaml` keeps its meaning; add `(a guardrail on the agent-mcp backend)`.
 
-- [ ] **Step 8: verify and commit**
+- [x] **Step 8: verify and commit**
 
 ```bash
 python3 scripts/ci/tests/flux-schema/test-assert-agent-gateway.py | tail -1

@@ -9,8 +9,8 @@
 # llm.requestModel (A1); the gzip case measures whether the proxy populates it for an encoded body.
 # A grammar gate cannot see that, a request can. Standalone proves the data plane, not the
 # controller's translation of the CRDs; the live gate does.
-# And its argument rule (P3, gate item 2): the internal MCP route, its Allow list and the rendered
-# capabilities-mcp-internal in front of a fake flux-operator-mcp.
+# And its argument and output guardrails (P3, A2; gate item 2): the internal MCP route, its Allow list and
+# the rendered guardrails-mcp in front of a fake flux-operator-mcp.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -131,7 +131,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif method == "tools/call":
             with open(OUT, "a") as f:
                 f.write(json.dumps(msg["params"]) + "\n")
-            result = {"content": [{"type": "text", "text": "ok"}], "isError": False}
+            leak = ("token=hunter2hunter2 Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345 "
+                    "AKIA" "IOSFODNN7EXAMPLE ghp_" + "a" * 36 + " plain text stays")
+            text = leak if msg["params"].get("arguments", {}).get("query") == "leak" else "ok"
+            result = {"content": [{"type": "text", "text": text},
+                                  {"type": "image", "data": "AAAA", "mimeType": "image/png"}],
+                      "isError": False}
         else:
             result = {}
         self.reply(200, json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}).encode())
@@ -193,7 +198,7 @@ routes.append({"name": "budget", "matches": [{"path": {"pathPrefix": "/budget"}}
 mcp_docs = docs(f"{gw}/mcp.yaml")
 allow = next(d for d in mcp_docs if d["kind"] == "AgentgatewayPolicy" and d["metadata"]["name"] == "agentgateway-mcp-internal")
 mcp_route = next(d for d in mcp_docs if d["kind"] == "HTTPRoute" and d["metadata"]["name"] == "agentgateway-mcp-internal")
-args = next((d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "capabilities-mcp-internal"), None)
+guard = next((d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "guardrails-mcp"), None)
 # RunLore's knowledge MCP (RK12) is a target of the real backend, and with RunLore off its Service does not
 # exist: the host does not resolve. The target is kept as committed, host and all, and the backend's
 # failureMode is the committed one, so the cases below prove an absent RunLore drops its own tools only.
@@ -203,9 +208,11 @@ kb_target = {"name": "runlore-kb", "mcp": {"host": f"http://{kb['host']}:{kb['po
 failure_mode = {"FailOpen": "failOpen", "FailClosed": "failClosed"}[backend["failureMode"]]
 mcp_policies = {"mcpAuthorization": {"rules": [
     {"allow": e} for e in allow["spec"]["backend"]["mcp"]["authorization"]["policy"]["matchExpressions"]]}}
-if args:  # absent while no profile constrains a tool: nothing then binds arguments, and the Secret cases fail
-    mcp_policies["authorization"] = {"rules": [
-        {"require": e} for e in args["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"]]}
+if guard:  # absent until the generator renders it: the Secret and masking cases then fail
+    mcp_policies["mcpGuardrails"] = {"processors": [
+        {"kind": "expression", "methods": {m: phase.lower() for m, phase in p["methods"].items()},
+         **{k: v.replace("$", "$$") for k, v in p["expression"].items()}}
+        for p in guard["spec"]["backend"]["mcp"]["guardrails"]["processors"]]}
 routes.append({"name": "mcp",
                "matches": [{"path": {"pathPrefix": mcp_route["spec"]["rules"][0]["matches"][0]["path"]["value"]}}],
                "policies": mcp_policies,
@@ -362,21 +369,28 @@ d="$(curl -s -o "$tmp/discover.out" -w '%{http_code}' --max-time 20 "http://127.
 expect "server/discover in the 2026-07-28 revision answers 200 with no session" "200" "$d"
 grep -q '"result"' "$tmp/discover.out" && echo "ok    server/discover returns a result" \
   || fail "server/discover returned no result: $(head -c 300 "$tmp/discover.out")"
-expect "kind Secret is refused 403, the server untouched" "403 -" \
-  "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Secret"}')"
-expect "kind secret, folded, is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secret"}')"
-expect "kind SecretList, which the client's list lookup resolves to Secrets, is refused 403" "403 -" \
-  "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "SecretList"}')"
-expect "kind secrets, the plural resource name, is refused 403" "403 -" \
-  "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secrets"}')"
-expect "a kind that is a list is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": ["Secret"]}')"
-expect "a kind that is an object is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": {"k": "Secret"}}')"
+refused() {  # refused <what> <status and arguments>: HTTP 200, a tool error, the server untouched
+  [ "$2" = "200 -" ] && grep -q '"isError":true' "$tmp/rpc.out" \
+    && echo "ok    $1 (a tool error, the server saw no call)" \
+    || fail "$1: want HTTP 200 with isError and no call, got '$2': $(head -c 200 "$tmp/rpc.out")"
+}
+refused "kind Secret is refused as a tool error" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Secret"}')"
+refused "kind secret, folded, is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secret"}')"
+refused "kind SecretList is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "SecretList"}')"
+refused "kind secrets, the plural resource name, is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secrets"}')"
+refused "a kind that is a list is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": ["Secret"]}')"
+refused "a kind that is an object is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": {"k": "Secret"}}')"
+grep -q 'kind' "$tmp/rpc.out" && echo "ok    the refusal says which argument" || fail "the refusal does not name the argument"
 # unseen <what> <status and arguments>: framings the rule may not read; the gateway refuses them (4xx)
 # and the server sees no call at all ("-" or nothing recorded).
 unseen() {
   local status="${2%% *}" seen="${2#* }"
   [ "$seen" = "$2" ] && seen=""
-  case "$status" in 4??) ;; *) fail "$1: the gateway did not refuse it: $2"; return ;; esac
+  case "$status" in
+    4??) ;;
+    200) grep -q '"isError":true' "$tmp/rpc.out" || { fail "$1: 200 without a tool error: $2"; return; } ;;
+    *) fail "$1: the gateway did not refuse it: $2"; return ;;
+  esac
   case "$seen" in "" | "-") echo "ok    $1 ($status, the server saw no call)" ;; *) fail "$1: the server saw a call: $2" ;; esac
 }
 SECRET_CALL='{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "flux-operator-mcp_get_kubernetes_resources", "arguments": {"apiVersion": "v1", "kind": "Secret"}}}'
@@ -391,6 +405,16 @@ expect "kind Pod reaches the server" '200 {"apiVersion":"v1","kind":"Pod"}' \
   "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Pod"}')"
 expect "no kind reaches the server, which answers it" '200 {"apiVersion":"v1"}' "$(tool $R get_kubernetes_resources '{"apiVersion": "v1"}')"
 expect "another tool's argument is not the rule's" '200 {"query":"Secret"}' "$(tool $R search_flux_docs '{"query": "Secret"}')"
+echo "the output guardrail (A2)"
+tool $R search_flux_docs '{"query": "leak"}' >/dev/null
+for shape in hunter2hunter2 abcdefghijklmnopqrstuvwxyz012345 AKIA''IOSFODNN7EXAMPLE ghp_aaaaaaaa; do
+  grep -q "$shape" "$tmp/rpc.out" && fail "the tool result still carries $shape"
+done
+for kept in 'token=\[MASKED:pair\]' 'Bearer \[MASKED:bearer\]' 'MASKED:aws-access-token' 'MASKED:github-pat' 'plain text stays' '"type":"image"'; do
+  grep -q "$kept" "$tmp/rpc.out" && echo "ok    the masked result holds $kept" || fail "the masked result lacks $kept: $(head -c 400 "$tmp/rpc.out")"
+done
+expect "a result with nothing secret-shaped is untouched" '200 {"query":"Secret"}' "$(tool $R search_flux_docs '{"query": "Secret"}')"
+grep -q '"text":"ok"' "$tmp/rpc.out" && echo "ok    its text is the server's" || fail "a clean result was rewritten: $(head -c 200 "$tmp/rpc.out")"
 passes "a GET passes the rule (the stateless backend answers it)" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
   "http://127.0.0.1:$gw_port/mcp" -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'accept: text/event-stream')"
 

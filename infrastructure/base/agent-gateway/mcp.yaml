@@ -4,6 +4,7 @@
 # role and data class (profiles/, capability profiles design): edit a profile, then
 # run scripts/ci/gen-capabilities.py --write. test-agent-capabilities fails on a
 # list edited by hand; test-agent-mcp-scope holds the profiles to the per-role sets.
+# The targets' `condition` lines are generated the same way.
 #
 # Tools are named <target>_<tool> (prefixMode Always, design D6): target names
 # are the MCPRoute backend names, so flux-operator-mcp__search_flux_docs on Envoy
@@ -33,18 +34,21 @@ spec:
     failureMode: FailOpen
     targets:
       - name: flux-operator-mcp
+        condition: '["agent-router.implementer.internal", "agent-router.reviewer.internal", "agent-router.tester.internal", "agent-router.triager.internal", "agent-router.implementer.public", "agent-router.reviewer.public", "agent-router.tester.public", "agent-router.triager.public"].exists(a, a in jwt.aud)'
         static:
           host: flux-operator-mcp.agent-system.svc.cluster.local
           port: 9090
           path: /mcp
           protocol: StreamableHTTP
       - name: mcp-victoriametrics
+        condition: '["agent-router.implementer.internal", "agent-router.reviewer.internal", "agent-router.tester.internal", "agent-router.triager.internal", "agent-router.implementer.public", "agent-router.reviewer.public", "agent-router.tester.public", "agent-router.triager.public"].exists(a, a in jwt.aud)'
         static:
           host: mcp-victoriametrics.agent-system.svc.cluster.local
           port: 8081
           path: /mcp
           protocol: StreamableHTTP
       - name: mcp-victorialogs
+        condition: '["agent-router.implementer.internal", "agent-router.reviewer.internal", "agent-router.tester.internal", "agent-router.triager.internal", "agent-router.implementer.public", "agent-router.reviewer.public", "agent-router.tester.public", "agent-router.triager.public"].exists(a, a in jwt.aud)'
         static:
           host: mcp-victorialogs.agent-system.svc.cluster.local
           port: 8081
@@ -52,6 +56,7 @@ spec:
           protocol: StreamableHTTP
       # RunLore's read-only knowledge (RK12), the host's Service (H8); public text, no token (K10).
       - name: runlore-kb
+        condition: '["agent-router.triager.internal"].exists(a, a in jwt.aud)'
         static:
           host: runlore.runlore.svc.cluster.local
           port: 8080

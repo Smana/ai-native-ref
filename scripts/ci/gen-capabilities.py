@@ -17,6 +17,8 @@ in name order) and target (in the agent-mcp backend's order) the profile names, 
 the profile's order: the N7 grammar gate AG6 enforces. A tool no expression names is hidden from
 tools/list and answers JSON-RPC -32602 `unknown resource`; the proxy logs
 `mcp: authorization denied for tool: <name>` (agentgateway 1.7, #3710).
+Each target of the backend also gets a `condition` (A3): the audiences of the profiles that name it, so a
+target is contacted only for a caller that may use it.
 
 `models` (P2): this script owns infrastructure/base/agent-gateway/policy-capabilities.yaml, whole.
 Each listener with an LLM route gets one route-level authorization on those routes' rules, except a
@@ -111,6 +113,14 @@ def expression(role, cls, target, tools):
     """One N7 alternative: one role's audience, one target, its tool names."""
     names = ", ".join(f'"{t}"' for t in tools)
     return f'"{AUD_PREFIX}.{role}.{cls}" in jwt.aud && mcp.tool.target == "{target}" && mcp.tool.name in [{names}]'
+
+
+def target_condition(target, profiles):
+    """A3: the target is part of a caller's virtual server only when a profile of the caller's audience
+    names it; agentgateway evaluates it per request, before contacting the target."""
+    auds = [f"{AUD_PREFIX}.{p.role}.{p.data_class}" for p in sorted(profiles, key=lambda p: (p.data_class, p.role))
+            if isinstance(p.tools.get(target), list)]
+    return f"{json.dumps(auds)}.exists(a, a in jwt.aud)"
 
 
 def model_rule(cls, profiles):
@@ -375,6 +385,20 @@ def render(root):
     if not files:
         errors.append(f"{PROFILES}: no profile")
     profiles = [p for p in (load_profile(root, f, targets, aliases, errors) for f in files) if p]
+    b = next(i for i, d in enumerate(docs) if d is backends[0])
+    for t in targets:
+        if not any(isinstance(p.tools.get(t), list) for p in profiles):
+            errors.append(f"{MCP}: no profile names {t}: remove the target, or it is contacted for no caller")
+            continue
+        line = f"        condition: '{target_condition(t, profiles)}'\n"
+        chunk, n = re.subn(rf"^(      - name: {re.escape(t)}\n)(?:        condition: .*\n)?",
+                           lambda m: m.group(1) + line, chunks[b], flags=re.M)
+        if n != 1:
+            errors.append(f"{MCP}: target {t} must open with one `      - name: {t}` line for its condition to follow")
+        chunks[b] = chunk
+    held = {t.get("name"): t.get("condition") for t in ((yaml.safe_load(chunks[b]) or {}).get("spec") or {}).get("mcp", {}).get("targets") or []}
+    if not errors and held != {t: target_condition(t, profiles) for t in targets}:
+        errors.append(f"{MCP}: the targets' conditions do not parse back to the rendering")
     routes = {d["metadata"]["name"]: {p.get("sectionName") for p in d["spec"].get("parentRefs") or []}
               for d in docs if d.get("kind") == "HTTPRoute"}
     mcp_routes = {}

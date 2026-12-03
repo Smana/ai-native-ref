@@ -315,5 +315,22 @@ expect "another tool's argument is not the rule's" '200 {"query":"Secret"}' "$(t
 passes "a GET passes the rule (the stateless backend answers it)" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
   "http://127.0.0.1:$gw_port/mcp" -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'accept: text/event-stream')"
 
+# GHSA-qm3r-hhvc-62cp (fixed in 1.7.0): a tools/call with an invalid id skipped mcpAuthorization. The
+# implementer's Allow list does not grant get_kubernetes_resources; the fake server echoes any id, so
+# only the gateway stands between the call and the server.
+I=agent-router.implementer.internal
+denied_id() {  # denied_id <what> <id as raw JSON>
+  local got
+  got="$(rpc $I "{\"jsonrpc\": \"2.0\", \"id\": $2, \"method\": \"tools/call\", \"params\": {\"name\": \"flux-operator-mcp_get_kubernetes_resources\", \"arguments\": {\"apiVersion\": \"v1\", \"kind\": \"Pod\"}}}")"
+  if [ "${got#* }" != "-" ]; then fail "$1: the server saw the call: $got"; return; fi
+  grep -q '"isError":false' "$tmp/rpc.out" && { fail "$1: the client got a tool result: $(head -c 200 "$tmp/rpc.out")"; return; }
+  echo "ok    $1 (${got%% *}, the server saw no call)"
+}
+echo "an invalid id does not skip the Allow list (GHSA-qm3r-hhvc-62cp)"
+denied_id "a denied tool with a valid id is refused (control)" 7
+denied_id "a denied tool with id \"7 \" (a number as a string with a space) is refused" '"7 "'
+denied_id "a denied tool with id null is refused" null
+denied_id "a denied tool with an object id is refused" '{"n": 7}'
+
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; exit 1; }
 echo PASS

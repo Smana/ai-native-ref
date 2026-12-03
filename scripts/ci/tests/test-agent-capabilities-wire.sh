@@ -287,8 +287,14 @@ big="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1:$g
 expect "a body above the buffer the rule reads within is refused 403, not 413" "403" "$big"
 [ -s "$tmp/upstream.jsonl" ] && fail "the oversized body reached the upstream" || echo "ok    the oversized body never reached the upstream"
 expect "no token is still 401" "401 -" "$(call "$gw_port" /v1/chat/completions "" tier-standard)"
-models="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"
+models="$(curl -s -o "$tmp/models.out" -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"
 expect "/v1/models keeps its 404: the rule does not target it" "404" "$models"
+grep -q 'model listing is not served on agent-router' "$tmp/models.out" \
+  && echo "ok    the 404 is the directResponse's, not the proxy's model catalog (1.7)" \
+  || fail "/v1/models did not answer the directResponse body: $(head -c 200 "$tmp/models.out")"
+grep -q 'claude-' "$tmp/models.out" && fail "/v1/models lists models: the catalog answered before the directResponse"
+expect "/v1/models without a token is 401, before the 404" "401" \
+  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models")"
 budget() {  # budget <model>: "<status> <1 if the body names agent_budget_exhausted, else 0>"
   local code
   code="$(curl -s -o "$tmp/budget.out" -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/budget/messages" \

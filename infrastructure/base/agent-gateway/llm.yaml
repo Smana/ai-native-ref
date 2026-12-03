@@ -129,7 +129,8 @@ spec:
       sectionName: public
   rules:
     # Answered by the directResponse below, after the listener's JWT (PoC N3). The
-    # Exact match outranks /v1; a `Models` route type answers 501 on 1.6.0.
+    # Exact match outranks /v1 and the proxy's own model catalog (1.7 renders one on /v1/models):
+    # the wire test holds the 404.
     - name: models
       matches:
         - path:

@@ -55,6 +55,7 @@ spec:
       sectionName: internal
   rules:
     # Answered 404 below, after the listener's JWT, as on public (gate AG7).
+    # Since 1.7 the proxy would list its catalog here; the wire test holds the 404.
     - name: models
       matches:
         - path:

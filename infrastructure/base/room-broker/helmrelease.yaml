@@ -129,6 +129,51 @@ spec:
         collector:
           namespace: observability
           labels: {app.kubernetes.io/name: agent-traces-collector, app.kubernetes.io/instance: agent-traces}
+      # Internal triager runs get a second MCP server, agent-router's internal listener, and call it
+      # with their own agent-router.triager.internal token. The gateway authorizes each call from its
+      # triager profile. readOnlyTools is the bridge's second lock: an omitted tool stays mcp.write,
+      # denied unattended. RunLore's knowledge tools already come through the broker's room tools.
+      clusterTools:
+        url: http://agent-router.agent-gateway.svc.cluster.local:8081/mcp
+        audiencePrefix: agent-router
+        roles: [triager]
+        classes: [internal]
+        gateway:
+          namespace: agent-gateway
+          podLabels: {gateway.networking.k8s.io/gateway-name: agent-router}
+          port: 8081
+        readOnlyTools:
+          - flux-operator-mcp_search_flux_docs
+          - flux-operator-mcp_get_flux_instance
+          - flux-operator-mcp_get_kubernetes_api_versions
+          - flux-operator-mcp_get_kubernetes_resources
+          - flux-operator-mcp_get_kubernetes_metrics
+          - flux-operator-mcp_get_kubernetes_logs
+          - mcp-victoriametrics_documentation
+          - mcp-victoriametrics_query
+          - mcp-victoriametrics_query_range
+          - mcp-victoriametrics_metrics
+          - mcp-victoriametrics_metrics_metadata
+          - mcp-victoriametrics_labels
+          - mcp-victoriametrics_label_values
+          - mcp-victoriametrics_series
+          - mcp-victoriametrics_alerts
+          - mcp-victoriametrics_rules
+          - mcp-victoriametrics_explain_query
+          - mcp-victoriametrics_prettify_query
+          - mcp-victoriametrics_metric_statistics
+          - mcp-victorialogs_documentation
+          - mcp-victorialogs_query
+          - mcp-victorialogs_hits
+          - mcp-victorialogs_facets
+          - mcp-victorialogs_field_names
+          - mcp-victorialogs_field_values
+          - mcp-victorialogs_stats_query
+          - mcp-victorialogs_stats_query_range
+          - mcp-victorialogs_streams
+          - mcp-victorialogs_stream_ids
+          - mcp-victorialogs_stream_field_names
+          - mcp-victorialogs_stream_field_values
     broker:
       image:
         repository: ghcr.io/smana/maku-broker

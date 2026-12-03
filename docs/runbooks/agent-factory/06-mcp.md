@@ -143,6 +143,25 @@ are `internal`-only; `public` sees documentation and room tools regardless of ro
 kubectl delete -f "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe.yaml
 ```
 
+## Live checklist: agentgateway 1.8.1 (written 2026-12-03, not yet run)
+
+Run on the next live cluster, after the release that carries the v1.8.1 pins reconciles. Offline, the
+wire tests already hold each line against the real proxy (`scripts/ci/tests/test-agent-capabilities-wire.sh`).
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| U1 | The controller and agent-router proxy replicas run v1.8.1 | `kubectl get pods -n agentgateway-system -o jsonpath='{..image}'`; `kubectl get pods -n agent-gateway -l gateway.networking.k8s.io/gateway-name=agent-router -o jsonpath='{range .items[*]}{.metadata.name}{" "}{..image}{"\n"}{end}'` | the two digests of `helmrelease.yaml` and `parameters.yaml`. A proxy still on v1.6.0: touch the Gateway (`kubectl annotate gateway -n agent-gateway agent-router bump=$(date +%s) --overwrite`) |
+| U2 | The CRD release fits | `flux get helmrelease -n agentgateway-system agentgateway-crds` | `Ready=True` (v1.8.0 failed here: 1 MiB Secret) |
+| U3 | Every policy is accepted | `kubectl get agentgatewaypolicy -A -o json \| jq -r '.items[] \| select(any(.status.ancestors[]?.conditions[]?; .type=="Accepted" and .status!="True")) \| .metadata.name'` | no line |
+| U4 | A denied tool | Step 5's first call | `-32602`, and one `authorization denied for tool` log line |
+| U5 | A denied tool with an invalid `id` | Step 5's first call with `"id":"7 "`, then `null`, then `{"n":7}` (edit the probe's JSON-RPC payload) | refused each time; no `get_kubernetes_logs` line in `kubectl logs -n agent-system deploy/flux-operator-mcp --since=2m` |
+| U6 | `/v1/models` | `kubectl exec -n agents agent-probe -c probe -- sh -c 'curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $(cat /var/run/secrets/probe/internal/token)" http://agent-router.agent-gateway.svc.cluster.local:8081/v1/models'` | `404` |
+| U7 | The 2026-07-28 revision | `kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal server/discover` | `HTTP 200` and a `result` |
+| U8 | The liveness probe is the post-renderer's | `kubectl get deploy -n agentgateway-system agentgateway -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.path}'` | `/readyz` |
+| U9 | A budget outage admits the call | runbook 04's store-outage step | the wait before admission, recorded (`policy-budgets.yaml` says 10 s on 1.6) |
+
+Until Maku's cluster tools ship, the probe is the only caller of this path (see the note at the top).
+
 ## Results
 
 > Every round below predates phase H (#2429): it ran against Envoy's MCPRoutes, whose tool names

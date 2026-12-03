@@ -160,6 +160,23 @@ wire tests already hold each line against the real proxy (`scripts/ci/tests/test
 | U8 | The liveness probe is the post-renderer's | `kubectl get deploy -n agentgateway-system agentgateway -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.path}'` | `/readyz` |
 | U9 | A budget outage admits the call | runbook 04's store-outage step | the wait before admission, recorded (`policy-budgets.yaml` says 10 s on 1.6) |
 
+### Adoption (written 2026-12-03, not yet run)
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| A1 | The model rule reads `llm.requestModel` | a reviewer-class call with a model outside its profile (runbook 04's refusal step) | `403`, and the access log line names `jwt.sub` |
+| A2a | A Secret read is a tool error | `sh /tmp/mcp.sh internal-reviewer tools/call '{"name":"flux-operator-mcp_get_kubernetes_resources","arguments":{"apiVersion":"v1","kind":"Secret"}}'` | `HTTP 200`, `"isError":true`, the message names `kind`; no call in `flux-operator-mcp`'s log |
+| A2b | Tool output is masked | `sh /tmp/mcp.sh internal-reviewer tools/call '{"name":"mcp-victorialogs_query","arguments":{"query":"token=","limit":5}}'` | no `token=<value>` in the answer; `[MASKED:pair]` where one was |
+| A2c | The guardrail and the Allow list both apply | `kubectl get agentgatewaypolicy -n agent-system guardrails-mcp agentgateway-mcp-internal -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.ancestors[*].conditions[?(@.type=="Accepted")].status}{"\n"}{end}'`, then Step 5's denied call | both `True`; the denied call still answers `-32602` (two policies set `backend.mcp` on different targets: the offline tests cannot see the controller's merge) |
+| A3 | A target is contacted only for its roles | `sh /tmp/mcp.sh internal tools/list`, then `kubectl logs -n runlore deploy/runlore --since=1m \| grep -c mcp` | no `runlore-kb_` tool for the implementer probe; `0` requests at RunLore |
+| A4 | The per-run limit | 85 `tools/call` in a loop from the probe (`for i in $(seq 85); do sh /tmp/mcp.sh internal tools/call '{"name":"flux-operator-mcp_search_flux_docs","arguments":{"query":"x"}}' \| grep -c '"isError":true'; done \| sort \| uniq -c`) | tool errors appear after the bucket empties (two replicas: up to twice the bucket); `tools/list` still answers |
+| A4b | The LLM budget still applies | runbook 04's per-run budget check | an LLM call is still budgeted; the MCP limit counts requests, not LLM tokens |
+| A6 | A triager's real `tools/call` rate | `sum by (ar_agent) (rate(agentgateway_mcp_requests_total[5m]))` on a triager run, once Maku's cluster tools ship | recorded; the 60/min, burst 20 value is revisited against it |
+
+A5 (new MCP server versions) and the F29 ping re-measurement are deferred: the offline adoption did not have
+those images, release notes or digests. The three server pins and both `MCP_HEARTBEAT_INTERVAL: "0"`
+switches are unchanged in this adoption.
+
 Until Maku's cluster tools ship, the probe is the only caller of this path (see the note at the top).
 
 ## Results

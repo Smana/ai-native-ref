@@ -364,6 +364,11 @@ denied_id() {  # denied_id <what> <id as raw JSON>
 }
 echo "an invalid id does not skip the Allow list (GHSA-qm3r-hhvc-62cp)"
 denied_id "a denied tool with a valid id is refused (control)" 7
+grep -q -- '-32602' "$tmp/rpc.out" && echo "ok    a denied tool answers JSON-RPC -32602" \
+  || fail "a denied tool does not answer -32602: $(head -c 300 "$tmp/rpc.out")"
+grep -qi 'unknown tool' "$tmp/rpc.out" && fail "the denial still reads Unknown tool: update the runbook text to what it says now"
+docker logs "$gw" 2>&1 | grep -q 'authorization denied for tool' \
+  && echo "ok    the proxy log names the denied tool (#3710)" || fail "no 'authorization denied for tool' line in the proxy log"
 denied_id "a denied tool with id \"7 \" (a number as a string with a space) is refused" '"7 "'
 denied_id "a denied tool with id null is refused" null
 denied_id "a denied tool with an object id is refused" '{"n": 7}'

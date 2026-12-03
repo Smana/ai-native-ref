@@ -10,8 +10,9 @@
 # Agent names (phase I, SP4 C5) are modelAliases on each backend, and only those
 # four names reach a model (design D8; gate AG12). On these routes
 # policy-capabilities.yaml refuses an unlisted name 403 first; behind it the
-# `model` transformation nulls any other name, which 1.6 answers 400 "model not
-# specified" before any upstream call (llm/mod.rs finalize_request_model). No
+# `model` transformation nulls any other name, which the proxy answers 400
+# "failed to process LLM request: missing field: model not specified" before any upstream call
+# (llm/mod.rs finalize_request_model). No
 # `*` alias and no provider `model`: either would give an unlisted name a model.
 # The name is x-ar-model when the run's identity proxy pinned it (capability
 # profiles P4), else the body's: the rule judges the same choice, so nothing may

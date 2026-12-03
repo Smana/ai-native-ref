@@ -15,7 +15,8 @@ infrastructure/base/agent-gateway/mcp.yaml and nothing else in that file. A poli
 listener its HTTPRoute attaches to; its list holds one expression per profile of that class (roles
 in name order) and target (in the agent-mcp backend's order) the profile names, with the tools in
 the profile's order: the N7 grammar gate AG6 enforces. A tool no expression names is hidden from
-tools/list and answers `Unknown tool`.
+tools/list and answers JSON-RPC -32602 `unknown resource`; the proxy logs
+`mcp: authorization denied for tool: <name>` (agentgateway 1.7, #3710).
 
 `models` (P2): this script owns infrastructure/base/agent-gateway/policy-capabilities.yaml, whole.
 Each listener with an LLM route gets one route-level authorization on those routes' rules, except a

@@ -112,16 +112,17 @@ kubectl auth can-i list nodes --as=system:serviceaccount:agent-system:flux-opera
 kubectl auth can-i get secrets --as=system:serviceaccount:agent-system:flux-operator-mcp -n flux-system
 ```
 
-A denied call answers like a typo: agentgateway returns `Unknown tool`, not a permission error
-(ADR-0053; agentgateway#3710). The second call is the control that tells them apart: the reviewer's
+A denied call answers like a missing tool: JSON-RPC error `-32602`, `unknown resource`, never a
+permission error (ADR-0053). The proof that it was a denial is the proxy's log, since agentgateway 1.7
+(#3710): `mcp: authorization denied for tool: <name>`. The second call is the control: the reviewer's
 `Allow` list grants the same name, so its call must reach the server. `kubectl auth can-i get
 pods/log` would check a pod *named* `log`; `--subresource=log` asks the real question.
 
-Expected: the implementer's call is refused with `Unknown tool` (a JSON-RPC error or an `isError`
-result; verify on next run: the exact reply is not yet recorded on the real Gateway). No
-`matchExpressions` entry in `agentgateway-mcp-internal` grants `implementer` this tool. The reviewer's
-call is not `Unknown tool`: it reaches `flux-operator-mcp`, whose RBAC then refuses `pods/log` in
-`agent-system` (the floor below); `no`;
+Expected: the implementer's call answers `-32602`, and
+`kubectl logs -n agent-gateway -l gateway.networking.k8s.io/gateway-name=agent-router --since=2m | grep 'authorization denied for tool'`
+prints one line naming `get_kubernetes_logs`. No `matchExpressions` entry in `agentgateway-mcp-internal`
+grants `implementer` this tool. The reviewer's call is not `-32602`: it reaches `flux-operator-mcp`,
+whose RBAC then refuses `pods/log` in `agent-system` (the floor below); `no`;
 `yes` for `pods/log` in `flux-system`, `no` for `pods/log` in `security`, `no` for `configmaps` in
 `security`, `no` for `list nodes` (cluster-scoped, no namespace), `no` for `secrets` in `flux-system`
 too (the `flux-system` Role grants only `configmaps` and `pods/log`, in that namespace alone; the

@@ -1,0 +1,16 @@
+# The upkeep-routines dashboard, rendered by Maku's agent-factory chart. The object lives beside the
+# ConfigMap because configMapRef is namespace-local; Grafana imports it across namespaces.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: upkeep-routines
+  namespace: agent-system
+spec:
+  allowCrossNamespaceImport: true
+  folderRef: "agents"
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  configMapRef:
+    name: maku-dashboard-upkeep-routines
+    key: upkeep-routines.json

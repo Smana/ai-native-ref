@@ -176,15 +176,14 @@ data:
           #     onBehalfOf:
           #       slack: {"<team id>/<user id>": <maintainer login>}
         poll: {issues: 60s, tasks: 30s, meter: 30s}
-        # The model gateway's token series (agent-gateway/model-gateway, relabelled to the gen_ai_* names
-        # by infrastructure/base/agent-gateway/vmpodscrape.yaml), keyed by the run's verified subject.
+        # The model gateway's token series under agentgateway's own names, keyed by verified run subject.
         meter:
           url: http://vmsingle-victoria-metrics-k8s-stack.observability.svc:8428
           # Grouped by gen_ai_request_model, the model the backend's alias resolved to: the meter
           # prices each run by the model that served it (plan, phase J), since agent-default is
           # GLM-5.3 on public and Claude Opus 5.5 on internal. Grouped by pod too, so a gateway
           # replica whose scrape drops out for a tick is not charged twice on its return.
-          query: 'sum by (ar_agent, gen_ai_request_model, gen_ai_token_type, pod) (gen_ai_client_token_usage_sum{ar_agent=~"system:serviceaccount:agents:run-.+", gen_ai_token_type=~"input|cached_input|cache_creation_input|output"})'
+          query: 'sum by (ar_agent, gen_ai_request_model, gen_ai_token_type, pod) (agentgateway_gen_ai_client_token_usage_sum{job="model-gateway", namespace="agent-gateway", ar_agent=~"system:serviceaccount:agents:run-.+", gen_ai_token_type=~"input|input_cache_read|input_cache_write|output"})'
           # meter.prices, the price overlay, is the Factory's spec.prices (resources/factory.yaml).
           # The 429 lookup (R13): throttle hits per agent over the gateway's access logs.
           # The model gateway (agentgateway, ADR-0053, plan F.4): a rate-limit refusal logs http.status 429, reason RateLimit.

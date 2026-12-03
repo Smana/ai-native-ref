@@ -26,8 +26,9 @@ spec:
     matchLabels:
       gateway.networking.k8s.io/gateway-name: agent-router
   ingress:
-    # Sandbox pods only, as on the Envoy data plane. Runs cannot reach it yet:
-    # the run CNP gains this peer at the cutover (CC-AGW1).
+    # Run pods only (and the probe sandbox): an internal triager run calls :8081/mcp through Maku's
+    # cluster tools. Its own NetworkPolicy, from the run controller, opens the egress. A run of any
+    # other role holds no such rule and no token of these audiences.
     - fromEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: agents

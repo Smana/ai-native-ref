@@ -8,7 +8,7 @@
 
 **Tech Stack:** Flux `HelmRelease` of the `maku` chart, Kubernetes `NetworkPolicy` (rendered per run by Maku) beside `CiliumNetworkPolicy`, Python suites under `scripts/ci/tests/`, `helm`, `kustomize`.
 
-**Spec:** Maku's design, section "ai-native-ref side": `docs/superpowers/specs/2026-12-03-run-cluster-tools-design.md` in the Maku repository (read-only copy at `/home/smana/Sources/maku/.worktrees/obs-cluster-tools/docs/superpowers/specs/2026-12-03-run-cluster-tools-design.md`). Companion here: [`docs/superpowers/specs/2026-12-03-agentgateway-1-8-upgrade-design.md`](../specs/2026-12-03-agentgateway-1-8-upgrade-design.md) (decision U5: the federation stays because of this).
+**Spec:** Maku's design, section "ai-native-ref side": `docs/superpowers/specs/2026-12-03-run-cluster-tools-design.md` in the Maku repository (read-only copy at `/home/smana/Sources/maku-triager-cluster-tools/docs/superpowers/specs/2026-12-03-run-cluster-tools-design.md`). Companion here: `docs/superpowers/specs/2026-12-03-agentgateway-1-8-upgrade-design.md` in draft PR #721 (decision U5: the federation stays because of this).
 
 ## Local execution baseline (measured)
 
@@ -559,7 +559,7 @@ grep -n -A12 'agent:run:' taskfile.yaml | head -20; grep -n -- '--role\|--class\
 grep -rn '06-mcp.md#' docs website/content | head
 ```
 
-Expected: `agent-run.sh` takes `--role`, `--class`, `--task` and accepts `triager` (if it refuses the role, the runbook's Step 2 uses the path that creates triager runs today, a RunLore investigate task: [runbook 20](20-runlore-agent-to-agent.md); write that command instead). No broken link, no missing path; every anchor other pages link into (`06-mcp.md#…`) still exists or the linking page is updated in this commit.
+Expected: `agent-run.sh` takes `--role`, `--class`, `--task` and accepts `triager` (if it refuses the role, the runbook's Step 2 uses the path that creates triager runs today, a RunLore investigate task: [runbook 20](../../runbooks/agent-factory/20-runlore-agent-to-agent.md); write that command instead). No broken link, no missing path; every anchor other pages link into (`06-mcp.md#…`) still exists or the linking page is updated in this commit.
 
 - [ ] **Step 4: commit**
 

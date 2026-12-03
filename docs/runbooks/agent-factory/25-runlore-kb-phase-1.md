@@ -110,7 +110,7 @@ The subscriber must not exist while RunLore is off: three failed deliveries disa
 
 Run this once, right after the release carrying phase 1 lands and while RunLore is still off. The new
 `runlore-kb` target has no Service behind it, and every role's tools must still list (the backend fails open).
-From [runbook 06, step 4](06-mcp.md#step-4--internal-adds-real-read-tools-gated-by-role), the internal probe:
+From [runbook 06, step 5](06-mcp.md#step-5--what-the-gateway-grants-and-refuses), the internal probe:
 
 ```bash
 kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal tools/list | grep -o '"name":"[^"]*"'

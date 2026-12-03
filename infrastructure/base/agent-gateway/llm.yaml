@@ -16,7 +16,8 @@
 # The name is x-ar-model when the run's identity proxy pinned it (capability
 # profiles P4), else the body's: the rule judges the same choice, so nothing may
 # remove that header (AG12). The rule reads the raw body, so a gzip request with
-# no x-ar-model is refused 403. The map is the same on both Z.ai backends and
+# no x-ar-model is refused 403. A repeated x-ar-model reads as a list since 1.7 and is refused 403 too
+# (wire test). The map is the same on both Z.ai backends and
 # mirrors the internal one (anthropic.yaml):
 #
 #   name            public (Z.ai)    internal (Anthropic)

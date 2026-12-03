@@ -76,6 +76,16 @@ PORT, OUT = int(sys.argv[1]), sys.argv[2]
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+        if body.get("model", "").startswith("budget-"):
+            # A bare 429 as the budget's: no content-type; x-ratelimit-remaining once or twice.
+            self.send_response(429)
+            for _ in range(2 if body["model"] == "budget-twice" else 1):
+                self.send_header("x-ratelimit-remaining", "0")
+            self.send_header("x-ratelimit-limit", "100")
+            self.send_header("x-ratelimit-reset", "30")
+            self.send_header("content-length", "0")
+            self.end_headers()
+            return
         with open(OUT, "a") as f:
             f.write(json.dumps({"path": self.path, "model": body.get("model"), "pin": self.headers.get("x-ar-model")}) + "\n")
         reply = json.dumps({"id": "msg_test", "type": "message", "role": "assistant", "model": body.get("model"),
@@ -165,6 +175,12 @@ for rule in route["spec"]["rules"]:
     routes.append({"name": rule["name"],
                    "matches": [{"path": {"exact" if match["type"] == "Exact" else "pathPrefix": match["value"]}}],
                    "policies": policies, "backends": [{"ai": ai}]})
+transform = listener["spec"]["traffic"]["transformation"]["response"]["body"]
+routes.append({"name": "budget", "matches": [{"path": {"pathPrefix": "/budget"}}],
+               "policies": {"backendAuth": {"key": "test-key"}, "transformations": {"response": {"body": transform}},
+                            "urlRewrite": {"path": {"prefix": "/v1"}}},
+               "backends": [{"ai": {"name": "anthropic-raw", "provider": {"anthropic": {}},
+                                    "hostOverride": f"127.0.0.1:{upstream}"}}]})
 mcp_docs = docs(f"{gw}/mcp.yaml")
 allow = next(d for d in mcp_docs if d["kind"] == "AgentgatewayPolicy" and d["metadata"]["name"] == "agentgateway-mcp-internal")
 mcp_route = next(d for d in mcp_docs if d["kind"] == "HTTPRoute" and d["metadata"]["name"] == "agentgateway-mcp-internal")
@@ -248,9 +264,29 @@ nomodel() {  # nomodel <aud> [x-ar-model header value]: status of a body with no
 }
 expect "a body with no model is refused 403" "403" "$(nomodel $R)"
 expect "an empty x-ar-model is refused 403" "403" "$(nomodel $R -H 'x-ar-model;')"
+# Since 1.7 a repeated header reads as a list in CEL. A list is in no profile's model list: refused,
+# whatever the values and their order, and the upstream sees nothing.
+: > "$tmp/upstream.jsonl"
+expect "x-ar-model sent twice with two allowed aliases is refused 403" "403" \
+  "$(nomodel $R -H 'x-ar-model: tier-light' -H 'x-ar-model: tier-standard')"
+expect "x-ar-model sent twice, an allowed alias then a refused one, is refused 403" "403" \
+  "$(nomodel $R -H 'x-ar-model: tier-light' -H 'x-ar-model: tier-frontier')"
+expect "x-ar-model sent twice, the same allowed alias, is refused 403" "403" \
+  "$(nomodel $R -H 'x-ar-model: tier-light' -H 'x-ar-model: tier-light')"
+[ -s "$tmp/upstream.jsonl" ] && fail "a repeated x-ar-model reached the upstream: $(cat "$tmp/upstream.jsonl")" \
+  || echo "ok    no repeated-header call reached the upstream"
 expect "no token is still 401" "401 -" "$(call "$gw_port" /v1/chat/completions "" tier-standard)"
 models="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"
 expect "/v1/models keeps its 404: the rule does not target it" "404" "$models"
+budget() {  # budget <model>: "<status> <1 if the body names agent_budget_exhausted, else 0>"
+  local code
+  code="$(curl -s -o "$tmp/budget.out" -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/budget/messages" \
+    -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' \
+    -d "{\"model\": \"$1\", \"max_tokens\": 8, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}")"
+  echo "$code $(grep -c agent_budget_exhausted "$tmp/budget.out")"
+}
+expect "a bare 429 with x-ratelimit-remaining: 0 once names the budget" "429 1" "$(budget budget-once)"
+expect "the same 429 with the header twice passes through untouched, still a 429" "429 0" "$(budget budget-twice)"
 gwlog="$(docker logs "$gw" 2>&1)"
 grep 'http.status=403' <<<"$gwlog" | grep -q 'jwt.sub=system:serviceaccount:agents:run-wiretest' \
   && echo "ok    a refusal's access log names the run (gate 1)" || fail "no 403 access log line names jwt.sub"

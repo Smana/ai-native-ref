@@ -73,8 +73,8 @@ spec:
       # an upstream provider's streaming 429 (which also arrives without
       # content-type while x-ratelimit-remaining is non-zero) passes through
       # untouched (Smana/maku#856). Here, not on token-budgets: per field, a
-      # listener's policy replaces the Gateway's (1.6 route_policies). No
-      # response.body read: streams stay unbuffered.
+      # listener's policy replaces the Gateway's (route_policies). A header sent twice reads as a list
+      # since 1.7: the test fails and the 429 passes bare. No response.body read: streams stay unbuffered.
       response:
         body: >-
           response.code == 429 && !("content-type" in response.headers)
@@ -132,8 +132,8 @@ spec:
       # an upstream provider's streaming 429 (which also arrives without
       # content-type while x-ratelimit-remaining is non-zero) passes through
       # untouched (Smana/maku#856). Here, not on token-budgets: per field, a
-      # listener's policy replaces the Gateway's (1.6 route_policies). No
-      # response.body read: streams stay unbuffered.
+      # listener's policy replaces the Gateway's (route_policies). A header sent twice reads as a list
+      # since 1.7: the test fails and the 429 passes bare. No response.body read: streams stay unbuffered.
       response:
         body: >-
           response.code == 429 && !("content-type" in response.headers)

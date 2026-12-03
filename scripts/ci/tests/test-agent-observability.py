@@ -66,9 +66,11 @@ CNP_INGRESS = [
     {"fromEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "agents"},
                         "matchExpressions": [{"key": "agents.ogenki.io/run-id", "operator": "Exists"}]}],
      "toPorts": tcp("4318")},
-    # agent-router (agentgateway), then SP3's factory (O20). No sandbox reaches :4317 (O5).
+    # agent-router and model-gateway (agentgateway), then SP3's factory. No sandbox reaches :4317.
     {"fromEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "agent-gateway",
                                         "gateway.networking.k8s.io/gateway-name": "agent-router"}},
+                       {"matchLabels": {"io.kubernetes.pod.namespace": "agent-gateway",
+                                        "gateway.networking.k8s.io/gateway-name": "model-gateway"}},
                        {"matchLabels": {"io.kubernetes.pod.namespace": "agent-system",
                                         "app.kubernetes.io/name": "agent-factory"}}],
      "toPorts": tcp("4317")},
@@ -179,7 +181,7 @@ def check_collector():
           "the Role is bound to the collector's ServiceAccount only")
     cnp = find(COLLECTOR, "CiliumNetworkPolicy", "agent-traces-collector").get("spec", {})
     check(cnp.get("endpointSelector") == CNP_SELECTOR, f"the CNP selects the collector pods, got {cnp.get('endpointSelector')}")
-    check(cnp.get("ingress") == CNP_INGRESS, "collector ingress is exactly run pods on :4318, agent-router and the "
+    check(cnp.get("ingress") == CNP_INGRESS, "collector ingress is exactly run pods on :4318, both agent gateways and the "
           "factory on :4317, vmagent on :8888 and kubelet on :13133")
     check(cnp.get("egress") == CNP_EGRESS, "collector egress is exactly kube-dns, the API server and VictoriaTraces")
 

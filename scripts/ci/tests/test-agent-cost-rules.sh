@@ -80,7 +80,7 @@ cat > "$tmp/tests.yaml" <<EOF
 rule_files: [rules.yaml]
 evaluation_interval: 1m
 tests:
-  # The reply the wire test sends, measured on agentgateway 1.6: input 1050 counts the 900 read and
+  # The reply the wire test sends, measured on agentgateway 1.6, same on 1.8.1: input 1050 counts the 900 read and
   # the 50 written. 1050 x 4.00 - 900 x 3.80 + 50 x 1.00 + 10 x 20.00 = 1030 per million. The
   # reasoning series is inside output and has no charge: it adds nothing.
   - interval: 1m

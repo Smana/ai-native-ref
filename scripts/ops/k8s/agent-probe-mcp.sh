@@ -1,6 +1,9 @@
 #!/bin/sh
 # MCP over streamable HTTP from the agent probe, with its token of one class.
 # usage: agent-probe-mcp.sh <public|internal|internal-reviewer> <method> [params-json] [port]
+# The method `server/discover` is sent in the 2026-07-28 revision instead: one stateless request, no
+# initialize and no session, with the Mcp-Method header (and Mcp-Name when params carry a name).
+# Its params gain the revision's required namespaced protocol, client-info and capabilities metadata.
 # The 4th arg overrides the listener port -- e.g. point an internal-class
 # token at 8080 to prove the cross-class 401 (review M9).
 set -eu
@@ -24,6 +27,18 @@ trap 'rm -f "$AUTH" "$HDRS"' EXIT
 # test-no-secret-argv.sh guards), and is re-read on every run.
 { printf 'Authorization: Bearer '; cat "/var/run/secrets/probe/$CLASS/token"; } > "$AUTH"
 ACCEPT='accept: application/json, text/event-stream'
+if [ "$METHOD" = server/discover ]; then
+  NAME=$(printf '%s' "$PARAMS" | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+  set -- -H "mcp-method: $METHOD"
+  [ -n "$NAME" ] && set -- "$@" -H "mcp-name: $NAME"
+  PARAMS=$(printf '%s' "$PARAMS" | sed 's/[[:space:]]*}[[:space:]]*$//')
+  [ "$PARAMS" = "{" ] || PARAMS="$PARAMS,"
+  PARAMS="$PARAMS\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"agent-probe\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}"
+  curl -s -m 20 -w '\nHTTP %{http_code}\n' -H @"$AUTH" -H "$ACCEPT" -H 'content-type: application/json' \
+    -H 'mcp-protocol-version: 2026-07-28' "$@" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"$METHOD\",\"params\":$PARAMS}" "$URL"
+  exit 0
+fi
 INIT_STATUS=$(curl -s -m 20 -D "$HDRS" -o /dev/null -w '%{http_code}' -H @"$AUTH" -H "$ACCEPT" -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"agent-probe","version":"1"}}}' "$URL")
 # Printed even on success: a 401 here would otherwise surface only as a

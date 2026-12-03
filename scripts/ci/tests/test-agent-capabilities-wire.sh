@@ -5,9 +5,8 @@
 # The generator renders policy-capabilities.yaml from a copy of the profiles in which
 # reviewer.internal may call tier-standard and tier-light only; the proxy image parameters.yaml pins
 # then serves anthropic.yaml's backend policy and that rendering, standalone, against a fake
-# Anthropic upstream that records the model it is asked for. agentgateway 1.6 has no
-# llm.requestModel where a route's authorization runs, so a rule written on it refuses every call:
-# a grammar gate cannot see that, a request can. Standalone proves the data plane, not the
+# Anthropic upstream that records the model it is asked for. The rule parses the body where a route's
+# authorization runs (llm.requestModel is the adoption PR's). A grammar gate cannot see that, a request can. Standalone proves the data plane, not the
 # controller's translation of the CRDs; the live gate does.
 # And its argument rule (P3, gate item 2): the internal MCP route, its Allow list and the rendered
 # capabilities-mcp-internal in front of a fake flux-operator-mcp.
@@ -76,6 +75,16 @@ PORT, OUT = int(sys.argv[1]), sys.argv[2]
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+        if body.get("model", "").startswith("budget-"):
+            # A bare 429 as the budget's: no content-type; x-ratelimit-remaining once or twice.
+            self.send_response(429)
+            for _ in range(2 if body["model"] == "budget-twice" else 1):
+                self.send_header("x-ratelimit-remaining", "0")
+            self.send_header("x-ratelimit-limit", "100")
+            self.send_header("x-ratelimit-reset", "30")
+            self.send_header("content-length", "0")
+            self.end_headers()
+            return
         with open(OUT, "a") as f:
             f.write(json.dumps({"path": self.path, "model": body.get("model"), "pin": self.headers.get("x-ar-model")}) + "\n")
         reply = json.dumps({"id": "msg_test", "type": "message", "role": "assistant", "model": body.get("model"),
@@ -111,6 +120,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if method == "initialize":
             result = {"protocolVersion": msg["params"]["protocolVersion"], "capabilities": {"tools": {}},
                       "serverInfo": {"name": "fake-flux-operator-mcp", "version": "0"}}
+        elif method == "server/discover":
+            result = {"resultType": "complete", "supportedVersions": ["2026-07-28"],
+                      "capabilities": {"tools": {}},
+                      "serverInfo": {"name": "fake-flux-operator-mcp", "version": "0"},
+                      "ttlMs": 0, "cacheScope": "private"}
         elif method == "tools/list":
             result = {"tools": TOOLS}
         elif method == "tools/call":
@@ -145,6 +159,10 @@ anthropic = docs(f"{gw}/anthropic.yaml")
 backend = next(d for d in anthropic if d["kind"] == "AgentgatewayBackend")["spec"]["policies"]["ai"]
 route = next(d for d in anthropic if d["kind"] == "HTTPRoute" and d["metadata"]["name"] == "agentgateway-models-internal")
 listener = next(d for d in docs(f"{gw}/policies-identity.yaml") if d["metadata"]["name"] == "listener-internal")
+frontend = next(d for d in docs(f"{gw}/policy-frontend.yaml") if d["metadata"]["name"] == "frontend")
+max_buffer = frontend["spec"]["frontend"]["http"]["maxBufferSize"]
+assert max_buffer.endswith("Mi")
+max_buffer_bytes = int(max_buffer[:-2]) * 1024 * 1024
 caps = next(d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "capabilities-internal")
 authz = {t["sectionName"]: caps["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"]
          for t in caps["spec"]["targetRefs"]}
@@ -165,6 +183,12 @@ for rule in route["spec"]["rules"]:
     routes.append({"name": rule["name"],
                    "matches": [{"path": {"exact" if match["type"] == "Exact" else "pathPrefix": match["value"]}}],
                    "policies": policies, "backends": [{"ai": ai}]})
+transform = listener["spec"]["traffic"]["transformation"]["response"]["body"]
+routes.append({"name": "budget", "matches": [{"path": {"pathPrefix": "/budget"}}],
+               "policies": {"backendAuth": {"key": "test-key"}, "transformations": {"response": {"body": transform}},
+                            "urlRewrite": {"path": {"prefix": "/v1"}}},
+               "backends": [{"ai": {"name": "anthropic-raw", "provider": {"anthropic": {}},
+                                    "hostOverride": f"127.0.0.1:{upstream}"}}]})
 mcp_docs = docs(f"{gw}/mcp.yaml")
 allow = next(d for d in mcp_docs if d["kind"] == "AgentgatewayPolicy" and d["metadata"]["name"] == "agentgateway-mcp-internal")
 mcp_route = next(d for d in mcp_docs if d["kind"] == "HTTPRoute" and d["metadata"]["name"] == "agentgateway-mcp-internal")
@@ -190,6 +214,7 @@ routes.append({"name": "mcp",
 jwt = listener["spec"]["traffic"]["jwtAuthentication"]["providers"][0]
 config = {
     "config": {"adminAddr": f"127.0.0.1:{admin}", "readinessAddr": f"127.0.0.1:{ready}", "statsAddr": f"127.0.0.1:{stats}"},
+    "frontendPolicies": {"http": {"maxBufferSize": max_buffer_bytes}},
     "binds": [{"port": int(port), "listeners": [{"protocol": "HTTP", "policies": {"jwtAuth": {
         "mode": "strict", "providers": [{"issuer": "https://issuer.test", "audiences": jwt["audiences"],
                                          "jwks": {"file": f"{tmp}/jwks.json"}}]}},
@@ -248,9 +273,41 @@ nomodel() {  # nomodel <aud> [x-ar-model header value]: status of a body with no
 }
 expect "a body with no model is refused 403" "403" "$(nomodel $R)"
 expect "an empty x-ar-model is refused 403" "403" "$(nomodel $R -H 'x-ar-model;')"
+# Since 1.7 a repeated header reads as a list in CEL. A list is in no profile's model list: refused,
+# whatever the values and their order, and the upstream sees nothing.
+: > "$tmp/upstream.jsonl"
+expect "x-ar-model sent twice with two allowed aliases is refused 403" "403" \
+  "$(nomodel $R -H 'x-ar-model: tier-light' -H 'x-ar-model: tier-standard')"
+expect "x-ar-model sent twice, an allowed alias then a refused one, is refused 403" "403" \
+  "$(nomodel $R -H 'x-ar-model: tier-light' -H 'x-ar-model: tier-frontier')"
+expect "x-ar-model sent twice, the same allowed alias, is refused 403" "403" \
+  "$(nomodel $R -H 'x-ar-model: tier-light' -H 'x-ar-model: tier-light')"
+[ -s "$tmp/upstream.jsonl" ] && fail "a repeated x-ar-model reached the upstream: $(cat "$tmp/upstream.jsonl")" \
+  || echo "ok    no repeated-header call reached the upstream"
+python3 -c 'import json,sys; json.dump({"model": "tier-standard", "max_tokens": 8, "messages": [{"role": "user", "content": "x" * (9 << 20)}]}, open(sys.argv[1], "w"))' "$tmp/big.json"
+: > "$tmp/upstream.jsonl"
+big="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/v1/chat/completions" \
+  -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' --data-binary "@$tmp/big.json")"
+expect "a body above the buffer the rule reads within is refused 403, not 413" "403" "$big"
+[ -s "$tmp/upstream.jsonl" ] && fail "the oversized body reached the upstream" || echo "ok    the oversized body never reached the upstream"
 expect "no token is still 401" "401 -" "$(call "$gw_port" /v1/chat/completions "" tier-standard)"
-models="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"
+models="$(curl -s -o "$tmp/models.out" -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"
 expect "/v1/models keeps its 404: the rule does not target it" "404" "$models"
+grep -q 'model listing is not served on agent-router' "$tmp/models.out" \
+  && echo "ok    the 404 is the directResponse's, not the proxy's model catalog (1.7)" \
+  || fail "/v1/models did not answer the directResponse body: $(head -c 200 "$tmp/models.out")"
+grep -q 'claude-' "$tmp/models.out" && fail "/v1/models lists models: the catalog answered before the directResponse"
+expect "/v1/models without a token is 401, before the 404" "401" \
+  "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models")"
+budget() {  # budget <model>: "<status> <1 if the body names agent_budget_exhausted, else 0>"
+  local code
+  code="$(curl -s -o "$tmp/budget.out" -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/budget/messages" \
+    -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' \
+    -d "{\"model\": \"$1\", \"max_tokens\": 8, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}")"
+  echo "$code $(grep -c agent_budget_exhausted "$tmp/budget.out")"
+}
+expect "a bare 429 with x-ratelimit-remaining: 0 once names the budget" "429 1" "$(budget budget-once)"
+expect "the same 429 with the header twice passes through untouched, still a 429" "429 0" "$(budget budget-twice)"
 gwlog="$(docker logs "$gw" 2>&1)"
 grep 'http.status=403' <<<"$gwlog" | grep -q 'jwt.sub=system:serviceaccount:agents:run-wiretest' \
   && echo "ok    a refusal's access log names the run (gate 1)" || fail "no 403 access log line names jwt.sub"
@@ -283,6 +340,14 @@ grep -q 'flux-operator-mcp_search_flux_docs' "$tmp/rpc.out" \
 grep -q 'runlore-kb_' "$tmp/rpc.out" && fail "tools/list names runlore-kb tools for the reviewer, or for an unreachable target"
 grep -q 'flux-operator-mcp_get_kubernetes_resources' "$tmp/rpc.out" \
   && echo "ok    the constrained tool is still listed (gate item 4)" || fail "tools/list lost get_kubernetes_resources"
+# One call in the 2026-07-28 revision: stateless, no initialize, the method in a header too.
+d="$(curl -s -o "$tmp/discover.out" -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/mcp" \
+  -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: server/discover' \
+  -d '{"jsonrpc": "2.0", "id": 9, "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "wire", "version": "0"}, "io.modelcontextprotocol/clientCapabilities": {}}}}')"
+expect "server/discover in the 2026-07-28 revision answers 200 with no session" "200" "$d"
+grep -q '"result"' "$tmp/discover.out" && echo "ok    server/discover returns a result" \
+  || fail "server/discover returned no result: $(head -c 300 "$tmp/discover.out")"
 expect "kind Secret is refused 403, the server untouched" "403 -" \
   "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Secret"}')"
 expect "kind secret, folded, is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secret"}')"
@@ -314,6 +379,28 @@ expect "no kind reaches the server, which answers it" '200 {"apiVersion":"v1"}' 
 expect "another tool's argument is not the rule's" '200 {"query":"Secret"}' "$(tool $R search_flux_docs '{"query": "Secret"}')"
 passes "a GET passes the rule (the stateless backend answers it)" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
   "http://127.0.0.1:$gw_port/mcp" -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'accept: text/event-stream')"
+
+# GHSA-qm3r-hhvc-62cp (fixed in 1.7.0): a tools/call with an invalid id skipped mcpAuthorization. The
+# implementer's Allow list does not grant get_kubernetes_resources; the fake server echoes any id, so
+# only the gateway stands between the call and the server.
+I=agent-router.implementer.internal
+denied_id() {  # denied_id <what> <id as raw JSON>
+  local got
+  got="$(rpc $I "{\"jsonrpc\": \"2.0\", \"id\": $2, \"method\": \"tools/call\", \"params\": {\"name\": \"flux-operator-mcp_get_kubernetes_resources\", \"arguments\": {\"apiVersion\": \"v1\", \"kind\": \"Pod\"}}}")"
+  if [ "${got#* }" != "-" ]; then fail "$1: the server saw the call: $got"; return; fi
+  grep -q '"isError":false' "$tmp/rpc.out" && { fail "$1: the client got a tool result: $(head -c 200 "$tmp/rpc.out")"; return; }
+  echo "ok    $1 (${got%% *}, the server saw no call)"
+}
+echo "an invalid id does not skip the Allow list (GHSA-qm3r-hhvc-62cp)"
+denied_id "a denied tool with a valid id is refused (control)" 7
+grep -q -- '-32602' "$tmp/rpc.out" && echo "ok    a denied tool answers JSON-RPC -32602" \
+  || fail "a denied tool does not answer -32602: $(head -c 300 "$tmp/rpc.out")"
+grep -qi 'unknown tool' "$tmp/rpc.out" && fail "the denial still reads Unknown tool: update the runbook text to what it says now"
+docker logs "$gw" 2>&1 | grep -q 'authorization denied for tool' \
+  && echo "ok    the proxy log names the denied tool (#3710)" || fail "no 'authorization denied for tool' line in the proxy log"
+denied_id "a denied tool with id \"7 \" (a number as a string with a space) is refused" '"7 "'
+denied_id "a denied tool with id null is refused" null
+denied_id "a denied tool with an object id is refused" '{"n": 7}'
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; exit 1; }
 echo PASS

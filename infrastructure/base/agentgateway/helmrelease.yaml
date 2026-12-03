@@ -22,8 +22,8 @@ spec:
   values:
     controller:
       image:
-        tag: "v1.6.0@sha256:d84259a7e2d87f8f39bae385d4b032d823c0a4450aecb32e0e31e2258449645b"
-    # 1.6: drops the Istio permissions from the controller's ClusterRole.
+        tag: "v1.8.1@sha256:3020537a8a54041b7fdfe011e1510d24956056ca82788beb72e9e2643f465813"
+    # Since 1.6: drops the Istio permissions from the controller's ClusterRole.
     istio:
       enabled: false
     # Writes (Deployments, Services, Secrets) only in agent-gateway, which holds the

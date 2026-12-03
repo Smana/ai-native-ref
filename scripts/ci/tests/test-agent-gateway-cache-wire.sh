@@ -3,7 +3,7 @@
 #
 # The prompt cache marker across the pinned agentgateway (cache design C2). The harness rewrites
 # the SDK's cache_control as prompt_cache_breakpoint (agent-platform#132), the one field 1.6
-# converts from Chat Completions to Messages; an agentgateway bump that drops the conversion
+# converts from Chat Completions to Messages, same on 1.8.1; an agentgateway bump that drops the conversion
 # makes every internal run cost about 4x as much (an input token 20x) and says nothing. This runs the proxy image
 # parameters.yaml pins, standalone, with anthropic.yaml's aliases and routes, against a fake
 # Anthropic upstream, and checks the Messages body it emits and the token series it exports, which
@@ -152,7 +152,7 @@ config = {
             "backendAuth": {"key": "test-key"},
         },
         # The gateway resolves this name from the /etc/hosts entry --add-host writes (proven against
-        # the v1.6.0 binary with an /etc/hosts-only name).
+        # the pinned binary with an /etc/hosts-only name).
         "backends": [{"ai": {"name": "anthropic", "provider": {"anthropic": {}},
                              "hostOverride": "host.docker.internal:%s" % os.environ["PORT"]}}],
     }]}]}],
@@ -254,7 +254,7 @@ results = [b for b in last.get("content", []) if isinstance(b, dict) and b.get("
 check(last.get("role") == "user" and results, f"the last message holds the tool result, got {last}")
 if results:
     # Either is a valid Anthropic breakpoint: on the tool_result block itself or on its last content block
-    # (1.6 measured: the latter).
+    # (1.6 measured: the latter, same on 1.8.1).
     result = results[-1]
     inner = result.get("content")
     on_block = inner[-1].get("cache_control") if isinstance(inner, list) and inner and isinstance(inner[-1], dict) else None

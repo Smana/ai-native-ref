@@ -10,13 +10,15 @@
 # Agent names (phase I, SP4 C5) are modelAliases on each backend, and only those
 # four names reach a model (design D8; gate AG12). On these routes
 # policy-capabilities.yaml refuses an unlisted name 403 first; behind it the
-# `model` transformation nulls any other name, which 1.6 answers 400 "model not
-# specified" before any upstream call (llm/mod.rs finalize_request_model). No
+# `model` transformation nulls any other name, which the proxy answers 400
+# "failed to process LLM request: missing field: model not specified" before any upstream call
+# (llm/mod.rs finalize_request_model). No
 # `*` alias and no provider `model`: either would give an unlisted name a model.
 # The name is x-ar-model when the run's identity proxy pinned it (capability
 # profiles P4), else the body's: the rule judges the same choice, so nothing may
 # remove that header (AG12). The rule reads the raw body, so a gzip request with
-# no x-ar-model is refused 403. The map is the same on both Z.ai backends and
+# no x-ar-model is refused 403. A repeated x-ar-model reads as a list since 1.7 and is refused 403 too
+# (wire test). The map is the same on both Z.ai backends and
 # mirrors the internal one (anthropic.yaml):
 #
 #   name            public (Z.ai)    internal (Anthropic)
@@ -32,7 +34,7 @@
 #   mistral-standard   mistral-medium-2604  Mistral (EU)
 #   mistral-light      mistral-small-2603   Mistral (EU)
 #
-# 1.6: "use the OpenAI provider only for the OpenAI API". A custom provider that
+# Since 1.6: "use the OpenAI provider only for the OpenAI API". A custom provider that
 # advertises Chat Completions with its full path (a base without a path now
 # means `/`), and typed routes only (#3853). Z.ai is not known to serve
 # Responses, so /v1/responses is not routed; /v1/messages converts to
@@ -127,7 +129,8 @@ spec:
       sectionName: public
   rules:
     # Answered by the directResponse below, after the listener's JWT (PoC N3). The
-    # Exact match outranks /v1; a `Models` route type answers 501 on 1.6.0.
+    # Exact match outranks /v1 and the proxy's own model catalog (1.7 renders one on /v1/models):
+    # the wire test holds the 404.
     - name: models
       matches:
         - path:

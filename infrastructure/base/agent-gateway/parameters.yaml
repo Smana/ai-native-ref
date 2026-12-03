@@ -13,8 +13,8 @@ spec:
   image:
     registry: cr.agentgateway.dev
     repository: agentgateway
-    tag: v1.6.0
-    digest: sha256:9d3e6044ddcdc0878b1787f77bd401252b95e22684203fb5e874c4c42d2ed90c
+    tag: v1.8.1
+    digest: sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
   logging:
     format: json
   # The overlay that prices each response (cost cross-check XC1/XC2): generated from

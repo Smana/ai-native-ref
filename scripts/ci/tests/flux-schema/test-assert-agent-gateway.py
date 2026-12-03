@@ -438,7 +438,7 @@ expect("N1's old min 120 fails", lambda o: params(o).update({"shutdown": {"min":
 expect("no shutdown (1.6 stores no default) fails", lambda o: params(o).pop("shutdown"), "AG9")
 expect("no liveness probe fails", lambda o: params(o)["deployment"]["spec"]["template"]["spec"]["containers"][0]
        .pop("livenessProbe"), "AG9")
-expect("a tag-only image fails", lambda o: params(o).update({"image": {"tag": "v1.6.0"}}), "AG9")
+expect("a tag-only image fails", lambda o: params(o).update({"image": {"tag": "v1.8.1"}}), "AG9")
 
 print("AG11 provider paths")
 expect("a custom format without a path fails", lambda o: zai(o)["ai"]["provider"]["custom"]["formats"][0].pop("path"), "AG11")

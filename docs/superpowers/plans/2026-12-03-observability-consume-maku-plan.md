@@ -878,7 +878,7 @@ Expected: no output.
 
 | Fact | Measured result |
 |---|---|
-| Local chart override | `AGENT_FACTORY_CHART=/home/smana/Sources/maku-observability-convergence-integration/charts/agent-factory` renders this repository's exact umbrella values. Production OCI and image pins remain unchanged; no tag, digest or release was fabricated |
+| Local chart override | `AGENT_FACTORY_CHART` pointed at a local `charts/agent-factory` renders this repository's exact umbrella values. Production OCI and image pins remain unchanged; no tag, digest or release was fabricated |
 | Restructured dashboards | Seven chart ConfigMaps: overview, factory, room, run, identity, gateway/MCP and upkeep. The Fleet GrafanaDashboard is deleted; its replacement destinations come from Maku step 2 |
 | Rules | The render has all eight expected recording/component groups and 61 applicable product alerts. Four datasource-dependent chart rules are absent under these platform values. The chart's complete inventory covers all 50 product alerts removed here; exactly four platform alerts remain |
 | Tracing | Model gateway and both broker MCP servers are configured for the collector. Collector ingress admits both gateways, the broker and factory with no broader peer |

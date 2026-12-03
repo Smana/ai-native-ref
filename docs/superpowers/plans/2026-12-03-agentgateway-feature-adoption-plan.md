@@ -44,6 +44,8 @@ There is no shadow or dry-run mode for a local rate limit in 1.8.1 (no such CRD 
 - Task 2 masks: compared offline with Maku's local gitleaks v8.30.1 config. GitHub and AWS prefixes/lengths match. The private-key body minimum is 64 characters, generic key/value secrets require at least 10, and JWT padding is capped at two characters; bearer tokens remain deliberately stricter at 20. No Maku files changed.
 - Task 3 F3: `jwt.aud` is readable in target conditions on v1.8.1. Before adoption, the excluded implementer caused `initialize`, `notifications/initialized` and `tools/list` at flux-operator-mcp; with conditions, it caused zero backend requests, while the reviewer still reached the target. FailOpen and all guardrail cases stayed green.
 - Task 3 regression fixture: the invalid-ID bypass case now uses a reviewer's denied `not_granted` tool on its included flux-operator-mcp target. Using the implementer's excluded target would fail earlier with `failed to send message`, bypassing the mcpAuthorization behavior this regression must measure.
+- Task 4: the standalone proxy rejects a local bucket whose `maxTokens` is below `tokensPerFill`. Burst-only capacity 20 with refill 60 failed at startup; `maxTokens = requests + burst = 80` was accepted. On the real proxy, exactly 80 calls passed and the next five returned HTTP 200 tool errors without reaching the server. `tools/list` remained available and another `jwt.sub` had its own bucket. The controller translation itself was not available offline; the wire harness reads its measured capacity from the rendered standalone config.
+- Task 4 budgets: `token-budgets` is Gateway-scoped and remains the LLM token budget. The new MCP route limit is request-counted and does not replace that LLM budget. Local MCP limits have no shadow mode and are enforced immediately.
 
 ## Three facts the wire test decides
 
@@ -789,7 +791,7 @@ spec:
 
 Order in the file: the model policies, `guardrails-mcp`, then `ratelimit-mcp-public`, `ratelimit-mcp-internal` (the Gateway's listener order, as `mcp_routes` is built).
 
-- [ ] **Step 1: the wire case**
+- [x] **Step 1: the wire case**
 
 Line 53: mint a third token, same audience, another run. Replace the `for aud in (...)` loop header and body's `sub` and filename:
 
@@ -841,12 +843,12 @@ expect "another run has its own bucket" '200 {"query":"x"}' "$(tool $R search_fl
 
 `tool` takes the token's file name as its first argument (`$tmp/$1.jwt`): `other-run` resolves to `$tmp/other-run.jwt`. The earlier cases spend the `run-wiretest` bucket: count the `tools/call`s the script sends with that `sub` before this block (`grep -c -E '\btool \$R|denied_id |SECRET_CALL' scripts/ci/tests/test-agent-capabilities-wire.sh`); it must stay under the bucket. If it does not, move the last `expect` to a fourth token.
 
-- [ ] **Step 2: run, red**
+- [x] **Step 2: run, red**
 
 Run: `bash scripts/ci/tests/test-agent-capabilities-wire.sh 2>&1 | grep -E 'rate limit|bucket|limited|counted'`
 Expected: `FAIL  no local rate limit on the MCP route`.
 
-- [ ] **Step 3: the generator's unit cases, red**
+- [x] **Step 3: the generator's unit cases, red**
 
 Append to `test-gen-capabilities.py`:
 
@@ -865,7 +867,7 @@ check("the constants are the spec's", gen.TOOL_CALL_LIMIT == {"requests": 60, "u
 
 Run: `python3 scripts/ci/tests/test-gen-capabilities.py 2>&1 | grep FAIL | head -3`. Expected: `FAIL one rate-limit policy per listener …`.
 
-- [ ] **Step 4: the generator**
+- [x] **Step 4: the generator**
 
 Beside `GUARDRAILS`:
 
@@ -914,7 +916,7 @@ and `text = HEADER + "---\n".join(docs + [guard] + limits)`. In the parse-back, 
 # burst 20, per proxy replica. Other methods are not counted. A limited call answers a tool error.
 ```
 
-- [ ] **Step 5: the gate**
+- [x] **Step 5: the gate**
 
 `check_mcp_authz`, append before `return out`:
 
@@ -939,7 +941,7 @@ and `text = HEADER + "---\n".join(docs + [guard] + limits)`. In the parse-back, 
 
 The token budgets (`policy-budgets.yaml`) attach `traffic.rateLimit` to the LLM routes: confirm no policy already puts `rateLimit` on an MCP route (`grep -n -B12 'rateLimit' infrastructure/base/agent-gateway/policy-budgets.yaml | grep -E 'name:|sectionName'`); if a Gateway-scoped one exists, the route-level policy replaces it per field on the MCP routes (the comment at `policies-identity.yaml:74-76`): say so in the PR and add U-row A4b to the runbook: "an LLM call is still budgeted".
 
-- [ ] **Step 6: green and commit**
+- [x] **Step 6: green and commit**
 
 ```bash
 python3 scripts/ci/gen-capabilities.py --write

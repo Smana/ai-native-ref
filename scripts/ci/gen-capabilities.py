@@ -97,6 +97,9 @@ HEADER = """\
 # - one response processor: secret-shaped values in a tool result's text are masked (GUARDRAIL_MASKS in
 #   the generator: the shapes Maku's internal/redact pins, plus AWS keys, bearer tokens and
 #   password=/token= pairs).
+#
+# ratelimit-mcp-<listener>, on the listener's MCP route: 60 tools/call a minute per run (jwt.sub),
+# burst 20, per proxy replica. Other methods are not counted. A limited call answers a tool error.
 """
 
 
@@ -147,6 +150,12 @@ GUARDRAIL_MASKS = (
      "$1[MASKED:pair]"),
 )
 GUARDRAILS = "guardrails-mcp"
+# A4: MCP calls were uncounted. Per run (the token's sub), on tools/call only: listing and the handshake are
+# free. A limited call answers a tool error (isError, HTTP 200), which agentgateway makes of the 429 on a
+# JSON-RPC request. Local: each proxy replica keeps its own buckets, so two replicas admit up to twice this.
+# No shadow mode exists in 1.8.1. Revisit after the triager's first live session (design, 2026-12-03).
+TOOL_CALL = 'mcp.methodName == "tools/call"'
+TOOL_CALL_LIMIT = {"requests": 60, "unit": "Minutes", "burst": 20, "key": "jwt.sub"}
 
 
 def refusal(role, cls, target, tool, arg, values):
@@ -302,7 +311,7 @@ def llm_rules(root, errors):
 
 
 def render_capabilities(root, profiles, mcp_routes, backend_name, errors):
-    """policy-capabilities.yaml: the model rules (P2), then the MCP guardrails (P3, A2)."""
+    """policy-capabilities.yaml: model rules (P2), MCP guardrails (P3, A2), then tool-call limits (A4)."""
     requires = listener_requires(root, errors)
     rules = llm_rules(root, errors)
     for p in profiles:
@@ -343,12 +352,26 @@ def render_capabilities(root, profiles, mcp_routes, backend_name, errors):
              + "".join(f"          - methods:\n              tools/call: {phase}\n            expression:\n"
                        f"              condition: '{cond}'\n              {key}: '{value}'\n"
                        for phase, cond, key, value in processors))
+    limits = []
+    for cls, routes in mcp_routes.items():
+        ns = {n for n, _ in routes}
+        if len(ns) != 1:
+            errors.append(f"{MCP}: the {cls} listener's MCP routes span namespaces {sorted(map(str, ns))}")
+            continue
+        refs = "".join(f"    - group: gateway.networking.k8s.io\n      kind: HTTPRoute\n      name: {route}\n"
+                       for _, route in routes)
+        limits.append(f"apiVersion: agentgateway.dev/v1alpha1\nkind: AgentgatewayPolicy\nmetadata:\n"
+                      f"  name: ratelimit-mcp-{cls}\n  namespace: {ns.pop()}\nspec:\n  targetRefs:\n{refs}"
+                      f"  traffic:\n    rateLimit:\n      conditional:\n        - condition: '{TOOL_CALL}'\n"
+                      f"          policy:\n            local:\n"
+                      f"              - requests: {TOOL_CALL_LIMIT['requests']}\n                unit: {TOOL_CALL_LIMIT['unit']}\n"
+                      f"                burst: {TOOL_CALL_LIMIT['burst']}\n                key: {TOOL_CALL_LIMIT['key']}\n")
     docs = [f"apiVersion: agentgateway.dev/v1alpha1\nkind: AgentgatewayPolicy\nmetadata:\n"
             f"  name: {name}\n  namespace: {ns}\nspec:\n  targetRefs:\n{refs}"
             f"  traffic:\n    authorization:\n      action: Require\n      policy:\n"
             f"        matchExpressions:\n" + "".join(f"          - '{e}'\n" for e in exprs)
             for name, ns, refs, exprs in policies]
-    text = HEADER + "---\n".join(docs + [guard])
+    text = HEADER + "---\n".join(docs + [guard] + limits)
     if not errors:
         # Everything is written between single quotes: a value that held one would parse back as something
         # else, so the file must parse back to exactly what was rendered.
@@ -359,6 +382,10 @@ def render_capabilities(root, profiles, mcp_routes, backend_name, errors):
                       for p in back[len(policies)]["spec"]["backend"]["mcp"]["guardrails"]["processors"]]
         if held != [exprs for *_, exprs in policies] or held_guard != processors:
             errors.append(f"{CAPABILITIES}: the rendering does not parse back to its expressions")
+        for d in back[len(policies) + 1:]:
+            c = d["spec"]["traffic"]["rateLimit"]["conditional"]
+            if c != [{"condition": TOOL_CALL, "policy": {"local": [TOOL_CALL_LIMIT]}}]:
+                errors.append(f"{CAPABILITIES}: {d['metadata']['name']} does not parse back to the limit")
     return text
 
 

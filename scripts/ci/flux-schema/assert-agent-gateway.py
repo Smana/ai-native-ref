@@ -32,7 +32,9 @@ names its listeners, audiences, caller namespace and route namespace:
        own class: Allow expressions are OR-ed at runtime (PoC N7). An argument
        rule (capability profiles P3) is a request-phase guardrail processor on
        the MCP backend in refusal_rule's one form; the same policy ends with
-       the output mask. No route-level authorization sits on an MCP route. Its
+       the output mask. No route-level authorization sits on an MCP route. Every
+       MCP route has exactly one conditional local rate limit: tools/call only,
+       keyed by jwt.sub (per run). Its
        value is lower case: the rule folds the argument, so an upper-case value
        would never match and the rule would refuse nothing.
   AG7  Every listener with an LLM route answers an Exact /v1/models with a
@@ -646,6 +648,22 @@ def check_mcp_authz(objs):
                 if x.get("methods") != {"tools/call": "Request"} or "reject" not in e \
                         or not any(grammar.match(e.get("condition", "")) for grammar in grammars):
                     out.append(f"AG6: {ref(p)} processor is not one argument refusal (P3): {e.get('condition')}")
+    # A4: every MCP route of a profiled gateway carries the per-run tools/call limit, and only that one.
+    for g, prof in profiled(objs):
+        if not prof.required:
+            continue
+        for r in routes_on(objs, g):
+            if not backend_refs(r) & mcp_backends:
+                continue
+            found = [(spec_of(p).get("traffic") or {}).get("rateLimit") for p in policies(objs)
+                     if meta(p).get("namespace") == meta(r).get("namespace")
+                     and any(t.get("kind") in ROUTE_KINDS and t.get("name") == meta(r).get("name") for t in spec_of(p).get("targetRefs") or [])
+                     and "rateLimit" in (spec_of(p).get("traffic") or {})]
+            ok = len(found) == 1 and len(found[0].get("conditional") or []) == 1 \
+                and found[0]["conditional"][0].get("condition") == 'mcp.methodName == "tools/call"' \
+                and all(l.get("key") == "jwt.sub" and l.get("requests") for l in (found[0]["conditional"][0].get("policy") or {}).get("local") or [{}])
+            if not ok:
+                out.append(f"AG6: {ref(r)} needs one rate limit on tools/call keyed by jwt.sub (per run); found {found}")
     return out
 
 

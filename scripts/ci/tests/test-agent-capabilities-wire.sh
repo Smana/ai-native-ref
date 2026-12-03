@@ -50,13 +50,15 @@ b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 n = int(open(f"{tmp}/modulus").read().strip().split("=", 1)[1], 16)
 json.dump({"keys": [{"kty": "RSA", "kid": "k1", "alg": "RS256", "use": "sig",
                      "n": b64(n.to_bytes((n.bit_length() + 7) // 8, "big")), "e": "AQAB"}]}, open(f"{tmp}/jwks.json", "w"))
-for aud in ("agent-router.reviewer.internal", "agent-router.implementer.internal"):
+for aud, sub, name in (("agent-router.reviewer.internal", "run-wiretest", "agent-router.reviewer.internal"),
+                       ("agent-router.implementer.internal", "run-wiretest", "agent-router.implementer.internal"),
+                       ("agent-router.reviewer.internal", "run-otherrun", "other-run")):
     head = b64(json.dumps({"alg": "RS256", "kid": "k1", "typ": "JWT"}).encode())
     body = b64(json.dumps({"iss": "https://issuer.test", "aud": [aud], "exp": int(time.time()) + 3600,
-                           "sub": "system:serviceaccount:agents:run-wiretest"}).encode())
+                           "sub": f"system:serviceaccount:agents:{sub}"}).encode())
     sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", f"{tmp}/key.pem"], input=f"{head}.{body}".encode(),
                          capture_output=True, check=True).stdout
-    open(f"{tmp}/{aud}.jwt", "w").write(f"{head}.{body}.{b64(sig)}")
+    open(f"{tmp}/{name}.jwt", "w").write(f"{head}.{body}.{b64(sig)}")
 PY
 chmod 644 "$tmp"/*
 
@@ -223,6 +225,13 @@ if guard:  # absent until the generator renders it: the Secret and masking cases
         {"kind": "expression", "methods": {m: phase.lower() for m, phase in p["methods"].items()},
          **{k: v.replace("$", "$$") for k, v in p["expression"].items()}}
         for p in guard["spec"]["backend"]["mcp"]["guardrails"]["processors"]]}
+limit = next((d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "ratelimit-mcp-internal"), None)
+if limit:  # absent until the generator renders it: the rate-limit case then fails
+    SECONDS = {"Seconds": "1s", "Minutes": "60s", "Hours": "3600s"}
+    mcp_policies["localRateLimit"] = {"conditional": [
+        {"condition": c["condition"], "type": "requests", "maxTokens": l["requests"] + l["burst"], "tokensPerFill": l["requests"],
+         "fillInterval": SECONDS[l["unit"]], "key": l["key"]}
+        for c in limit["spec"]["traffic"]["rateLimit"]["conditional"] for l in c["policy"]["local"]]}
 routes.append({"name": "mcp",
                "matches": [{"path": {"pathPrefix": mcp_route["spec"]["rules"][0]["matches"][0]["path"]["value"]}}],
                "policies": mcp_policies,
@@ -457,6 +466,22 @@ docker logs "$gw" 2>&1 | grep -q 'authorization denied for tool' \
 denied_id "a denied tool with id \"7 \" (a number as a string with a space) is refused" '"7 "'
 denied_id "a denied tool with id null is refused" null
 denied_id "a denied tool with an object id is refused" '{"n": 7}'
+
+echo "the tools/call rate limit (A4)"
+cap="$(python3 -c 'import sys,yaml; c=yaml.safe_load(open(sys.argv[1])); print(next(r for r in c["binds"][0]["listeners"][0]["routes"] if r["name"]=="mcp")["policies"].get("localRateLimit",{}).get("conditional",[{}])[0].get("maxTokens",0))' "$tmp/gateway.yaml")"
+[ "$cap" -gt 0 ] || fail "no local rate limit on the MCP route"
+okc=0; errc=0
+for _ in $(seq 1 $((cap + 5))); do
+  tool other-run search_flux_docs '{"query": "x"}' >/dev/null
+  if grep -q '"isError":true' "$tmp/rpc.out"; then errc=$((errc + 1)); else okc=$((okc + 1)); fi
+done
+[ "$okc" -le "$cap" ] && [ "$okc" -ge $((cap - 1)) ] && [ "$errc" -ge 5 ] \
+  && echo "ok    a run's tools/call beyond its bucket ($cap) answers a tool error ($okc passed, $errc limited)" \
+  || fail "the per-run limit did not hold: $okc passed, $errc limited, bucket $cap"
+expect "a limited call is HTTP 200, a tool error, and never reaches the server" "200 -" "$(tool other-run search_flux_docs '{"query": "x"}')"
+expect "tools/list is not counted: the same run still lists" "200 -" "$(rpc other-run '{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}')"
+grep -q 'flux-operator-mcp_search_flux_docs' "$tmp/rpc.out" && echo "ok    and the list is served" || fail "tools/list was limited: $(head -c 200 "$tmp/rpc.out")"
+expect "another run has its own bucket" '200 {"query":"x"}' "$(tool $R search_flux_docs '{"query": "x"}')"
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; exit 1; }
 echo PASS

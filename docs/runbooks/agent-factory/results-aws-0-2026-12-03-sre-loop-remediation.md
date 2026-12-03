@@ -2,7 +2,6 @@
 
 > Companion: [the gap leg](results-aws-0-2026-12-03-sre-loop-gap.md).
 > Design: Maku's spec `2026-12-02-self-improving-sre-loop-design.md` (revision 5), slice 3.
-> Summarised on the public Use cases page: <https://maku.build/docs/use-cases/self-improving-sre-loop/>.
 
 **Verdict: PARTIAL.** Alert to RunLore, RunLore to a Maku proposal, `factory/publish` to an agent-authored fix PR, merge, and recovery all happened live. RunLore's verification never started, so there is no `kb-entries` entry and no recall step. The leg stops at "fixed", not at "learned".
 

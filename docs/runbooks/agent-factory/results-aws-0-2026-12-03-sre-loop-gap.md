@@ -2,7 +2,6 @@
 
 > Companion: [the remediation leg](results-aws-0-2026-12-03-sre-loop-remediation.md).
 > Design: Maku's spec `2026-12-02-self-improving-sre-loop-design.md` (revision 5), slice 1 (gap leg v1) and slice 2 (the `kb-gaps` routine's first live run).
-> Summarised on the public Use cases page: <https://maku.build/docs/use-cases/self-improving-sre-loop/>.
 
 **Verdict: PARTIAL.** RunLore filed a knowledge gap, a Maku agent drafted the entry, a maintainer reviewed and merged it, and RunLore's instant recall matched that entry on the next occurrence. Verify then rejected the recall, so the spec's success criterion ("instant recall, not rejected by verify") is **not** met. The loop is not proven closed.
 

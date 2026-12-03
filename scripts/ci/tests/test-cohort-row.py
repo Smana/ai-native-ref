@@ -51,14 +51,14 @@ except ValueError:
     pass
 
 q = cr.vm_query(["impl-1", "rev-1"], 95)
-for part in ['run-(impl-1|rev-1)"', 'gen_ai_token_type=~"input|cached_input|output"',
-             "[95m]", "sum by (gen_ai_token_type)"]:
+for part in ['run-(impl-1|rev-1)"', 'gen_ai_token_type=~"input|input_cache_read|output"',
+             "[95m]", "sum by (gen_ai_token_type)", 'job="model-gateway"', 'namespace="agent-gateway"']:
     if part not in q:
         fails.append(f"vm_query lacks {part!r}: {q}")
 
 resp = {"data": {"result": [
     {"metric": {"gen_ai_token_type": "input"}, "value": [0, "600000.4"]},
-    {"metric": {"gen_ai_token_type": "cached_input"}, "value": [0, "500000"]},
+    {"metric": {"gen_ai_token_type": "input_cache_read"}, "value": [0, "500000"]},
     {"metric": {"gen_ai_token_type": "output"}, "value": [0, "20000"]}]}}
 check("vm_tokens", cr.vm_tokens(resp), (600000, 500000, 20000))
 check("vm_tokens empty", cr.vm_tokens({"data": {"result": []}}), (0, 0, 0))

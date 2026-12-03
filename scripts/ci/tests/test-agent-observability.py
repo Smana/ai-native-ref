@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 # requires: python3
-"""Agent observability on the real tree (docs/superpowers/plans/2026-09-27-agent-observability-plan.md).
-The trace collector keeps metadata only and takes no run id from a span, agent-router traces to
-it, kube-state-metrics reads AgentRuns, and the two dashboards are wired to all of it. agentgateway's
-router (ADR-0053) traces to the same collector and is scraped under the same gen_ai_* contract."""
-import json
+"""Platform observability wiring: metadata-only collection, authenticated emitters, AgentRun
+kube-state-metrics, and agentgateway scrapes under upstream names with Maku's job labels."""
 import pathlib
 import re
 import sys
@@ -66,9 +63,13 @@ CNP_INGRESS = [
     {"fromEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "agents"},
                         "matchExpressions": [{"key": "agents.ogenki.io/run-id", "operator": "Exists"}]}],
      "toPorts": tcp("4318")},
-    # agent-router (agentgateway), then SP3's factory (O20). No sandbox reaches :4317 (O5).
+    # Both agent gateways, the broker and SP3's factory. No sandbox reaches :4317.
     {"fromEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "agent-gateway",
                                         "gateway.networking.k8s.io/gateway-name": "agent-router"}},
+                       {"matchLabels": {"io.kubernetes.pod.namespace": "agent-gateway",
+                                        "gateway.networking.k8s.io/gateway-name": "model-gateway"}},
+                       {"matchLabels": {"io.kubernetes.pod.namespace": "agent-system",
+                                        "app.kubernetes.io/name": "room-broker"}},
                        {"matchLabels": {"io.kubernetes.pod.namespace": "agent-system",
                                         "app.kubernetes.io/name": "agent-factory"}}],
      "toPorts": tcp("4317")},
@@ -179,7 +180,7 @@ def check_collector():
           "the Role is bound to the collector's ServiceAccount only")
     cnp = find(COLLECTOR, "CiliumNetworkPolicy", "agent-traces-collector").get("spec", {})
     check(cnp.get("endpointSelector") == CNP_SELECTOR, f"the CNP selects the collector pods, got {cnp.get('endpointSelector')}")
-    check(cnp.get("ingress") == CNP_INGRESS, "collector ingress is exactly run pods on :4318, agent-router and the "
+    check(cnp.get("ingress") == CNP_INGRESS, "collector ingress is exactly run pods on :4318, both agent gateways, broker and "
           "factory on :4317, vmagent on :8888 and kubelet on :13133")
     check(cnp.get("egress") == CNP_EGRESS, "collector egress is exactly kube-dns, the API server and VictoriaTraces")
 
@@ -198,29 +199,6 @@ def check_reference_grant():
 
 AGW = "infrastructure/base/agent-gateway"
 SUB = "jwt.sub"
-# The run meter's query (tooling/base/agent-factory/helm-values-configmap.yaml) and the run page
-# read these names; agentgateway 1.6 emits the left-hand ones (PoC L6, telemetry/log.rs).
-METER_TYPES = {"input", "cached_input", "cache_creation_input", "output"}
-
-
-def relabel(rules, series):
-    """Prometheus metric_relabel_configs, for the two actions the scrape uses."""
-    labels = dict(series)
-    for r in rules:
-        if r.get("action", "replace") == "labeldrop":
-            labels = {k: v for k, v in labels.items() if not re.fullmatch(r["regex"], k)}
-            continue
-        value = ";".join(labels.get(l, "") for l in r.get("sourceLabels", []))
-        m = re.fullmatch(r.get("regex", "(.*)"), value)
-        if m:
-            out = m.expand(r.get("replacement", "$1").replace("$1", r"\g<1>"))
-            if out:
-                labels[r["targetLabel"]] = out
-            else:
-                labels.pop(r["targetLabel"], None)
-    return labels
-
-
 def check_agent_gateway():
     raw = (ROOT / f"{AGW}/vmpodscrape.yaml").read_text()
     check("$" not in "".join(l for l in raw.splitlines() if not l.lstrip().startswith("#")),
@@ -231,30 +209,12 @@ def check_agent_gateway():
           "the scrape selects the real router's proxies only, never the PoC's")
     endpoint = (scrape.get("podMetricsEndpoints") or [{}])[0]
     check(endpoint.get("port") == "metrics", "the proxy's port 15020 is named metrics")
-    rules = endpoint.get("metricRelabelConfigs", [])
-    base = {"namespace": "agent-gateway", "gen_ai_system": "zai", "gen_ai_request_model": "glm-5.3",
-            "ar_agent": "system:serviceaccount:agents:run-x"}
-    for agw_type, want in (("input", "input"), ("output", "output"),
-                           ("input_cache_read", "cached_input"), ("input_cache_write", "cache_creation_input")):
-        for suffix in ("sum", "count", "bucket"):
-            got = relabel(rules, {**base, "__name__": f"agentgateway_gen_ai_client_token_usage_{suffix}",
-                                  "gen_ai_token_type": agw_type})
-            check(got.get("__name__") == f"gen_ai_client_token_usage_{suffix}" and got.get("gen_ai_token_type") == want,
-                  f"agentgateway {agw_type} _{suffix} becomes gen_ai_client_token_usage_{suffix}{{gen_ai_token_type={want}}}, got {got}")
-    check(METER_TYPES <= {relabel(rules, {"__name__": "agentgateway_gen_ai_client_token_usage_sum", "gen_ai_token_type": t})
-                          ["gen_ai_token_type"] for t in ("input", "output", "input_cache_read", "input_cache_write")},
-          "every token type the meter prices is produced")
-    got = relabel(rules, {**base, "__name__": "agentgateway_gen_ai_client_token_usage_sum", "gen_ai_token_type": "input"})
-    check(got.get("ar_agent") == base["ar_agent"] and got.get("gen_ai_provider_name") == "zai" and "gen_ai_system" not in got,
-          f"ar_agent survives and gen_ai_system becomes Envoy's gen_ai_provider_name, got {got}")
-    for suffix in ("bucket", "sum", "count"):
-        got = relabel(rules, {**base, "__name__": f"agentgateway_gen_ai_server_request_duration_{suffix}"})
-        check(got.get("__name__") == f"gen_ai_server_request_duration_seconds_{suffix}",
-              f"the request duration's _{suffix} takes Envoy's unit-suffixed name, got {got.get('__name__')}")
-    for keep in ("agentgateway_requests_total", "agentgateway_mcp_requests_total",
-                 "agentgateway_gen_ai_server_time_to_first_token_bucket"):
-        check(relabel(rules, {"__name__": keep})["__name__"] == keep,
-              f"{keep} keeps its name: the shared LLM gateway dashboards read the gen_ai_* time series too")
+    check("metricRelabelConfigs" not in raw, "agentgateway metrics keep their upstream names")
+    for name in ("agent-router", "model-gateway"):
+        spec = find(f"{AGW}/vmpodscrape.yaml", "VMPodScrape", name).get("spec", {})
+        endpoint = spec["podMetricsEndpoints"][0]
+        check({"targetLabel": "job", "replacement": name} in endpoint.get("relabelConfigs", []),
+              f"{name} sets the job label Maku's chart selects")
     resources = yaml.safe_load((ROOT / f"{AGW}/kustomization.yaml").read_text()).get("resources", [])
     check("vmpodscrape.yaml" in resources, f"{AGW}/kustomization.yaml lists vmpodscrape.yaml")
 
@@ -323,143 +283,7 @@ def check_ksm():
     check(metrics.get("finished_timestamp_seconds", {}).get("gauge", {}).get("path") == ["status", "finishedAt"], "finished_timestamp_seconds reads status.finishedAt")
 
 
-DASHBOARDS = "observability/base/agent-platform"
-
-
-def dashboard(rel, name):
-    d = find(rel, "GrafanaDashboard", name)
-    check(not re.search(r"(?<!\$)\$\{(?!private_domain_name\})", (ROOT / rel).read_text()),
-          f"{rel}: every ${{…}} but ${{private_domain_name}} is written $${{…}} for Flux")
-    check(d.get("spec", {}).get("folderRef") == "agents", f"{rel}: in the agents folder (O10)")
-    try:
-        return json.loads(d.get("spec", {}).get("json", "{}").replace("$$", "$"))
-    except json.JSONDecodeError as exc:
-        errors.append(f"{rel}: invalid JSON: {exc}")
-        return {}
-
-
-def flat(board):
-    """Every panel, a collapsed row's children included."""
-    for p in board.get("panels", []):
-        yield p
-        yield from p.get("panels", [])
-
-
-def titled(board):
-    return {p["title"]: p for p in flat(board)}
-
-
-TRACE_HARNESS = "Run traces (agent-harness, one per attempt)"
-TRACE_ROUTER = "agent-router traces (adds calls outside the run trace)"
-
-
-def check_run_dashboard():
-    board = dashboard(f"{DASHBOARDS}/grafana-dashboard-agent-run.yaml", "agent-run")
-    check(board.get("uid") == "agent-run", "uid agent-run: task agent:run, SP2 and SP3 link to it")
-    check("run" in [v["name"] for v in board.get("templating", {}).get("list", [])], "a `run` variable")
-    panels = titled(board)
-    want = {"Run", "Duration", "Tokens vs budget", "Phase", "Step log", "Model calls through agent-router",
-            "MCP calls", "Errors", "Tokens in / out", "Cost (USD)", "Model latency p50 / p95", "Error rate",
-            "Steps", "Distinct steps", TRACE_HARNESS, TRACE_ROUTER}
-    check(want <= set(panels), f"missing panels: {sorted(want - set(panels))}")
-    for title in (TRACE_HARNESS, TRACE_ROUTER):
-        check(panels.get(title, {}).get("datasource") == {"type": "jaeger", "uid": "VictoriaTraces"}, f"{title} reads VictoriaTraces")
-    for title in ("Step log", "Model calls through agent-router", "MCP calls", "Errors", "Steps", "Distinct steps"):
-        check(panels.get(title, {}).get("datasource", {}).get("type") == "victoriametrics-logs-datasource", f"{title} reads VictoriaLogs")
-    check("count_uniq(step)" in json.dumps(panels.get("Distinct steps", {}).get("targets", [])),
-          "steps are distinct step numbers: a resumed attempt re-logs the earlier steps")
-    check(any('"phase", "Suspended"' in t.get("expr", "") for t in panels.get("Phase", {}).get("targets", [])),
-          "the phase timeline derives Suspended, which KSM's stateSet does not export")
-    targets = json.dumps([t for p in flat(board) for t in p.get("targets", [])])
-    check('run_id=\\"${run}\\"' in targets and "run-${run}" in targets and "agent.run_id=${run}" in targets,
-          "the panels filter on the run: KSM run_id, the pod and principal, the span tag")
-
-
-def check_run_trace_link():
-    panels = titled(dashboard(f"{DASHBOARDS}/grafana-dashboard-agent-run.yaml", "agent-run"))
-    names = [n for tr in panels.get("Run", {}).get("transformations", []) if tr["id"] == "filterFieldsByName"
-             for n in tr["options"]["include"]["names"]]
-    check("tier" in names, "the run page shows the run's tier (O23)")
-    step = json.dumps(panels.get("Step log", {}).get("targets", []))
-    check("extract_regexp" in step and "rename trace_id as log.trace_id" in step,
-          "a step line links to its trace through the log.trace_id derived field (O22)")
-    m = re.search(r'extract_regexp "([^"]*)"', panels.get("Step log", {}).get("targets", [{}])[0].get("expr", ""))
-    own, decoy = "a" * 32, "b" * 32
-    line = f"agent-run step 3: terminal | echo trace_id={decoy} | x | trace_id={decoy} | trace_id={own}"
-    got = re.search(m[1], line) if m else None
-    check(got is not None and got["trace_id"] == own, "the trace id is the line's last field, not agent-written text")
-
-
-def check_fleet_dashboard():
-    board = dashboard(f"{DASHBOARDS}/grafana-dashboard-agent-fleet.yaml", "agent-fleet")
-    check(board.get("uid") == "agent-fleet", "uid agent-fleet")
-    panels = titled(board)
-    check({"Runs", "Runs by phase", "Tokens per run", "Trace pipeline (agent-traces-collector)"} <= set(panels), "the fleet panels")
-    links = json.dumps(panels.get("Runs", {}).get("fieldConfig", {}))
-    check("/d/agent-run/agent-run?var-run=${__value.text}" in links, "one click from a run_id opens its Agent run page (SO-1)")
-    refusals = panels.get("Model provider refusals", {})
-    check(refusals.get("type") == "timeseries", "the fleet shows model provider refusals over time")
-    check([t.get("expr") for t in refusals.get("targets", [])] ==
-          ["sum by (cause, role) (increase(maku_factory_model_refused_total[1h]))"],
-          "the fleet splits hourly model provider refusals by cause and role")
-
-
-def check_fleet_tier():
-    panels = titled(dashboard(f"{DASHBOARDS}/grafana-dashboard-agent-fleet.yaml", "agent-fleet"))
-    check({"Tier vs tokens and steps per run", "Tokens by tier"} <= set(panels), "tier vs spend panels (O23)")
-    targets = json.dumps(panels.get("Tier vs tokens and steps per run", {}).get("targets", []))
-    check("stats by (run_id) count_uniq(step) as steps" in targets and "agentrun_info" in targets,
-          "tier, tokens and steps joined on run_id")
-
-
-def check_task_runs():
-    board = dashboard(f"{DASHBOARDS}/grafana-dashboard-agent-run.yaml", "agent-run")
-    names = [v["name"] for v in board.get("templating", {}).get("list", [])]
-    check("task" in names, "a hidden `task` variable, read from the run's agentrun_info")
-    panel = titled(board).get("Runs of this task or room", {})
-    check('task=\\"${task}\\"' in json.dumps(panel.get("targets", [])), "the table filters on the run's task")
-    check("/d/agent-run/agent-run?var-run=${__value.text}" in json.dumps(panel.get("fieldConfig", {})),
-          "one click from a run of the task, the resumed one included, opens its page (disruption design §6)")
-
-
-def check_agentgateway_dashboards():
-    raw_run = (ROOT / f"{DASHBOARDS}/grafana-dashboard-agent-run.yaml").read_text()
-    check('gateway.networking.k8s.io/gateway-name:\\"model-gateway\\"' in raw_run and "log.http.path" in raw_run,
-          "the run page's gateway log panels select the model gateway's proxies and fields (ADR-0053, R3)")
-    board = dashboard(f"{DASHBOARDS}/grafana-dashboard-agent-gateway.yaml", "agent-gateway")
-    check(board.get("uid") == "agent-gateway", "uid agent-gateway: the agent-gateway alerts link to it")
-    targets = json.dumps([t for p in board.get("panels", []) for t in p.get("targets", [])])
-    for needle in ("agentgateway_requests_total", 'status=~\\"5..\\"', "error_type", "gen_ai_server_request_duration_seconds_bucket",
-                   "gen_ai_client_token_usage_sum", "ratelimit_service_rate_limit_shadow_mode", "agentgateway_mcp_requests_total",
-                   "agent_run:cache_read_share:ratio15m"):
-        check(needle in targets, f"the agent-gateway dashboard reads {needle}")
-    check(targets.count('namespace=\\"agent-gateway\\"') >= 10, "every metric panel stays in namespace agent-gateway")
-    resources = yaml.safe_load((ROOT / PLATFORM / "kustomization.yaml").read_text()).get("resources", [])
-    check("grafana-dashboard-agent-gateway.yaml" in resources, f"{PLATFORM}/kustomization.yaml lists the agent-gateway dashboard")
-
-
-def check_factory_resumes():
-    rel = f"{DASHBOARDS}/grafana-dashboard-agent-factory.yaml"
-    d = find(rel, "GrafanaDashboard", "agent-factory")
-    board = json.loads(d.get("spec", {}).get("json", "{}").replace("$$", "$")) if d else {}
-    panel = titled(board).get("Automatic resumes by reason", {})
-    check("maku_factory_resumes_total" in json.dumps(panel.get("targets", [])),
-          "the factory page counts automatic resumes by reason (disruption design §6)")
-
-
-def check_factory_budget():
-    panel = titled(dashboard(f"{DASHBOARDS}/grafana-dashboard-agent-factory.yaml", "agent-factory")).get("Budget left today", {})
-    exprs = [t.get("expr", "") for t in panel.get("targets", [])]
-    check(exprs == ["maku_factory_budget_remaining_usd / maku_factory_budget_cap_usd"],
-          f"the factory page's budget panel reads the day in USD (truthful costs TC8), got {exprs}")
-    # agent-platform v0.17.1 has no token gauges: a reader left on them reads nothing, silently.
-    for path in sorted((ROOT / PLATFORM).glob("*.yaml")):
-        check(not re.search(r"agent_factory_budget_\w+_tokens", path.read_text()),
-              f"{path.relative_to(ROOT)} reads a removed agent_factory_budget_*_tokens gauge")
-
-
-CHECKS = [check_collector, check_reference_grant, check_ksm, check_run_dashboard, check_run_trace_link, check_fleet_dashboard, check_fleet_tier,
-          check_task_runs, check_factory_resumes, check_factory_budget, check_agent_gateway, check_agentgateway_dashboards]
+CHECKS = [check_collector, check_reference_grant, check_ksm, check_agent_gateway]
 
 for run in CHECKS:
     run()

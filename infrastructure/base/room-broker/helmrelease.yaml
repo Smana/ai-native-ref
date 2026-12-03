@@ -44,6 +44,10 @@ spec:
     # add up with theirs: network-policy.yaml stays the broker's own.
     networkPolicies:
       mode: kubernetes
+      kubernetes:
+        metricsFrom:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}
+            podSelector: {matchLabels: {app.kubernetes.io/name: vmagent}}
     # Repository lessons (Maku teach-first learning): matches config.yaml's learning.enabled.
     learning:
       enabled: true
@@ -137,6 +141,14 @@ spec:
       # Two (§9): the leader lease picks the controller, and every replica serves humans through the
       # LISTEN/NOTIFY hub (ruling AT). pdb.yaml keeps one through a drain.
       replicas: 2
+      # One span per tool call on both MCP servers; the chart opens only this collector peer.
+      tracing:
+        otlpEndpoint: agent-traces-collector.observability.svc.cluster.local:4317
+        networkPolicy:
+          to:
+            - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}
+              podSelector:
+                matchLabels: {app.kubernetes.io/name: agent-traces-collector, app.kubernetes.io/instance: agent-traces}
       resources:
         requests: {cpu: 100m, memory: 128Mi}
         limits: {cpu: 500m, memory: 256Mi}

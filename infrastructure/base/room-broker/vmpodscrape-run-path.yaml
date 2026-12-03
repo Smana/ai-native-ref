@@ -1,0 +1,34 @@
+# Run-path metrics for the chart's run-path alerts. Both pods expose :9090 as `metrics`.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: run-controller
+  namespace: agent-system
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: run-controller
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: run-controller
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: egress-proxy
+  namespace: agent-system
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: egress-proxy
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: egress-proxy

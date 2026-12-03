@@ -204,7 +204,7 @@ def compliant(key=REAL):
              {"key": "provider", "value": "anthropic", "rate_limit": {"unit": "day", "requests_per_unit": 10000000}}]})}},
         {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"namespace": "agent-system", "name": gate.FACTORY_VALUES},
          "data": {"values.yaml": yaml.safe_dump({"maku-factory": {"config": {"meter": {
-             "query": "sum by (ar_agent, gen_ai_request_model, gen_ai_token_type) (gen_ai_client_token_usage_sum)",
+             "query": "sum by (ar_agent, gen_ai_request_model, gen_ai_token_type) (agentgateway_gen_ai_client_token_usage_sum)",
              "prices": PRICES},
              "tiers": {"light": {"model": "agent-default", "runTokens": 300000, "runUSD": 0.51},
                        "frontier": {"model": "agent-default", "runTokens": 4000000, "runUSD": 6.80}},

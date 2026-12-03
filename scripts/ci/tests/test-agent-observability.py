@@ -72,6 +72,8 @@ CNP_INGRESS = [
                        {"matchLabels": {"io.kubernetes.pod.namespace": "agent-gateway",
                                         "gateway.networking.k8s.io/gateway-name": "model-gateway"}},
                        {"matchLabels": {"io.kubernetes.pod.namespace": "agent-system",
+                                        "app.kubernetes.io/name": "room-broker"}},
+                       {"matchLabels": {"io.kubernetes.pod.namespace": "agent-system",
                                         "app.kubernetes.io/name": "agent-factory"}}],
      "toPorts": tcp("4317")},
     {"fromEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "observability",

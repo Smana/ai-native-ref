@@ -102,3 +102,8 @@ spec:
       allowFrom:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}
           podSelector: {matchLabels: {app.kubernetes.io/name: vmagent}}
+    # Trace every model call; the existing ReferenceGrant allows this cross-namespace collector reference.
+    tracing:
+      backendRef: {name: agent-traces-collector, namespace: observability, port: 4317}
+      collector:
+        podLabels: {app.kubernetes.io/name: agent-traces-collector, app.kubernetes.io/instance: agent-traces}

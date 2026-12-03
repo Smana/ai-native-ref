@@ -861,3 +861,15 @@ Expected: no output.
 | The `metrics` port names of the run controller and egress proxy pods, and whether the broker release already admits vmagent | The `maku` chart was not rendered with this repository's values | Task 3, Step 4 |
 | Whether the Slack App is deployed on every cluster | `tooling/base/agent-factory/slack-app/` is a base; overlays were not read | Task 2, Step 1 |
 | `AnthropicFleetNearCap` on the gateway's priced counter against the old token-times-price figure | Same catalog by design, not compared on live data | The fourth live check |
+
+## Local execution evidence (2026-12-03)
+
+| Fact | Measured result |
+|---|---|
+| Base | `origin/main` at `8e743b9`; implementation in an isolated worktree |
+| Released chart dependency | `agent-factory` 0.59.0 and 0.59.1 expose only `serviceMonitor`, `prometheusRule` and `dashboards` under `monitoring`; neither has `alsoCover`, external gateway settings, collector job or rate-limit settings. `maku-gateway` 0.59.0 and 0.59.1 have no `tracing` value. Tasks 1–5, the release-dependent part of 7, and 8–9 cannot be integrated without the forbidden tag/release |
+| Host conversion | Host chart `victoria-metrics-k8s-stack` 0.99.1 defaults were rendered from the configured repository: `victoria-metrics-operator.enabled: true`, `crds.plain: true`, and `operator.disable_prometheus_converter: false`. No host change is needed for PrometheusRule conversion |
+| Independent Task 6 | Completed test-first. `FrontierSpendGuardTripped` selects `namespace="envoy-gateway-system"`; promtool proves 30M matching tokens in `agent-gateway` do not fire and the same Envoy series does. `task vmrules` parses 151 PromQL expressions, with only the two expected LogsQL groups skipped |
+| Independent Task 7 network part | Completed test-first. Collector ingress admits `agent-gateway/model-gateway` on 4317 beside `agent-router` and the factory. The release-dependent `model-gateway` HelmRelease tracing values are not set |
+| Direct-connection slice 1 | Smana/maku PR #893 remains design/plans only; no implementation PR is available. Step 2 was not started |
+| Screenshot and live proof | Not attempted: no cluster access is permitted |

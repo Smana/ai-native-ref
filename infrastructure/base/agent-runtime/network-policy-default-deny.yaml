@@ -1,7 +1,8 @@
 ---
 # Every pod in `agents` starts from deny-all in both directions. Each run's own
 # NetworkPolicy (from the run-controller) adds exactly its allows; a pod with no
-# run policy reaches nothing. `- {}` selects no peer: it switches enforcement on and allows
+# run policy reaches nothing. An internal triager also gets one rule to agent-router's pods on 8081
+# (runController.clusterTools). `- {}` selects no peer: it switches enforcement on and allows
 # nothing.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

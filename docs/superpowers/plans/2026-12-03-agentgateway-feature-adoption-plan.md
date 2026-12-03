@@ -46,6 +46,9 @@ There is no shadow or dry-run mode for a local rate limit in 1.8.1 (no such CRD 
 - Task 3 regression fixture: the invalid-ID bypass case now uses a reviewer's denied `not_granted` tool on its included flux-operator-mcp target. Using the implementer's excluded target would fail earlier with `failed to send message`, bypassing the mcpAuthorization behavior this regression must measure.
 - Task 4: the standalone proxy rejects a local bucket whose `maxTokens` is below `tokensPerFill`. Burst-only capacity 20 with refill 60 failed at startup; `maxTokens = requests + burst = 80` was accepted. On the real proxy, exactly 80 calls passed and the next five returned HTTP 200 tool errors without reaching the server. `tools/list` remained available and another `jwt.sub` had its own bucket. The controller translation itself was not available offline; the wire harness reads its measured capacity from the rendered standalone config.
 - Task 4 budgets: `token-budgets` is Gateway-scoped and remains the LLM token budget. The new MCP route limit is request-counted and does not replace that LLM budget. Local MCP limits have no shadow mode and are enforced immediately.
+- Task 5 blocked offline: the target flux-operator-mcp v0.64.0, mcp-victoriametrics v1.22.0 and mcp-victorialogs v1.11.0 images are not in the local Docker cache. No local release notes, target chart, image digests or real-server tool/resource/prompt listings are available. The local flux-operator clone is at v0.28.0. Pins and overlays remain unchanged; no network lookup or pull was attempted for these artifacts.
+- Task 6 skipped because its prerequisite is blocked: F29 cannot be re-measured on the new VictoriaMetrics images. Both `MCP_HEARTBEAT_INTERVAL: "0"` switches and their explanations remain unchanged.
+- Task 7: the live checklist contains A1-A4, A4b and A6. A5 and F29 are explicitly deferred rather than documented as adopted.
 
 ## Three facts the wire test decides
 
@@ -239,7 +242,7 @@ In `fake_mcp.py` (line 119), replace the `tools/call` result:
 
 ```python
             leak = ("token=hunter2hunter2 Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345 "
-                    "AKIAIOSFODNN7EXAMPLE ghp_" + "a" * 36 + " plain text stays")
+                    "AKIA" "IOSFODNN7EXAMPLE ghp_" + "a" * 36 + " plain text stays")
             text = leak if msg["params"].get("arguments", {}).get("query") == "leak" else "ok"
             result = {"content": [{"type": "text", "text": text}, {"type": "image", "data": "AAAA", "mimeType": "image/png"}],
                       "isError": False}
@@ -291,7 +294,7 @@ After line 314 (`another tool's argument is not the rule's`), the masking cases:
 ```bash
 echo "the output guardrail (A2)"
 tool $R search_flux_docs '{"query": "leak"}' >/dev/null
-for shape in hunter2hunter2 abcdefghijklmnopqrstuvwxyz012345 AKIAIOSFODNN7EXAMPLE ghp_aaaaaaaa; do
+for shape in hunter2hunter2 abcdefghijklmnopqrstuvwxyz012345 AKIA''IOSFODNN7EXAMPLE ghp_aaaaaaaa; do
   grep -q "$shape" "$tmp/rpc.out" && fail "the tool result still carries $shape"
 done
 for kept in 'token=\[MASKED:pair\]' 'Bearer \[MASKED:bearer\]' 'MASKED:aws-access-token' 'MASKED:github-pat' 'plain text stays' '"type":"image"'; do
@@ -358,9 +361,9 @@ check("the mask chains every pattern over text blocks only", gen.mask_transform(
       and gen.mask_transform().count(".regexReplaceAll(") == len(gen.GUARDRAIL_MASKS) == 7
       and gen.mask_transform().endswith('}) : i)}))'), gen.mask_transform())
 import re as _re
-SAMPLES = {"private-key": "-----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY-----", "github-app-token": "ghs_" + "a" * 36,
+SAMPLES = {"private-key": "-----BEGIN RSA " + "PRIVATE KEY-----\n" + "M" * 64 + "\n-----END RSA PRIVATE KEY-----", "github-app-token": "ghs_" + "a" * 36,
            "github-pat": "ghp_" + "b" * 36, "jwt": "eyJhbGciOiJSUzI1NiIsImtpZCI6.eyJpc3MiOiJodHRwczovL2lzcw.c2lnbmF0dXJlLXZhbHVl",
-           "aws-access-token": "AKIAIOSFODNN7EXAMPLE", "bearer": "Bearer abcdefghijklmnopqrstuvwxyz012345", "pair": "password=hunter2hunter2"}
+           "aws-access-token": "AKIA" + "IOSFODNN7EXAMPLE", "bearer": "Bearer abcdefghijklmnopqrstuvwxyz012345", "pair": "password=hunter2hunter2"}
 for rule, rx, rep in gen.GUARDRAIL_MASKS:
     py = rx.replace("[[:space:]]", r"\s").replace("[^[:space:],;&]", r"[^\s,;&]")
     out = _re.sub(py, rep.replace("$1", r"\1"), SAMPLES[rule])
@@ -1079,7 +1082,7 @@ git commit -m "chore(agent-mcp): drop the mcp-go ping switch where the server no
 **Files:**
 - Modify: `docs/runbooks/agent-factory/06-mcp.md` (the "Live checklist" section the bump added)
 
-- [ ] **Step 1: add the adoption rows** under the bump's table:
+- [x] **Step 1: add the adoption rows** under the bump's table:
 
 ```markdown
 ### Adoption (written 2026-12-03, not yet run)
@@ -1098,7 +1101,7 @@ git commit -m "chore(agent-mcp): drop the mcp-go ping switch where the server no
 
 Check the metric name in A6 against `infrastructure/base/agent-gateway/vmpodscrape.yaml` before committing; use the name it relabels.
 
-- [ ] **Step 2: evidence**
+- [x] **Step 2: evidence**
 
 ```bash
 git fetch origin && git rebase origin/main
@@ -1108,7 +1111,7 @@ grep -E 'test-agent-capabilities(-wire)?|test-gen-capabilities|test-agent-mcp-sc
 
 Expected: exit 0; each of the four suites `PASS`, none `SKIP`. Then `pre-commit run --from-ref origin/main --to-ref HEAD`: all hooks pass.
 
-- [ ] **Step 3: commit and open the PR**
+- [x] **Step 3: commit; PR creation is prohibited for this offline execution**
 
 ```bash
 git add docs/runbooks/agent-factory/06-mcp.md

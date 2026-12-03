@@ -69,8 +69,8 @@ Only what the version change forces.
 | A4 | MCP rate limits | A per-run local limit on `tools/call` (`traffic.rateLimit.local[]`, key `jwt.sub`), answering a tool error when exceeded | Nothing; MCP calls are uncounted today |
 
 - **Generated, not hand-written:** A2 to A4 are rendered by `scripts/ci/gen-capabilities.py` from the profiles, like the allow-lists. `test-agent-capabilities` fails on a hand edit.
-- **Secret masking patterns** reuse the ones the platform already has for redaction (bearer tokens, private keys, cloud access keys, `password=`/`token=` pairs). The spec does not invent a new list; the plan names the source.
-- **Rate limit value:** 60 `tools/call` per minute per run, burst 20, in shadow first where the feature allows it. The triager's real volume is unknown until it runs live; the value is revisited after the first live session.
+- **Secret masking patterns:** neither this repository nor Maku holds a reusable regex list (Maku's redaction calls gitleaks as a library), so the plan defines seven patterns modelled on gitleaks rule ids (bearer tokens, private keys, cloud access keys, `password=`/`token=` pairs). They are reviewed against the gitleaks version Maku pins before merge.
+- **Rate limit value:** 60 `tools/call` per minute per run, burst 20. 1.8.1 has no shadow mode for local rate limits, so it is enforced from the first deploy. The triager's real volume is unknown until it runs live; the value is revisited after the first live session.
 - **MCP server versions:** `flux-operator-mcp` moves to a release that serves 2026-07-28 statelessly; the two VictoriaMetrics servers move to their current releases. The `mcp-go` ping switch (F29) is removed only if the wire test shows no server-to-client ping on the new versions.
 - **Not adopted:** token exchange and cross-app access (they need `preserveToken`, which gate AG4 forbids), MCP Apps (`ui://` rewriting conflicts with `prefixMode: Always`), `AgentgatewayModel` (Maku's chart owns the model path), tasks and skills federation (no backend of ours serves them).
 

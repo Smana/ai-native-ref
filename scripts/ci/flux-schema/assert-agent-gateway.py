@@ -101,7 +101,7 @@ names its listeners, audiences, caller namespace and route namespace:
        model the factory's tiers pin is in every alternative: a run of that
        tier would otherwise be refused at its first call. A Gateway-scoped
        policy sets frontend.http.maxBufferSize: the rule reads the body within
-       it, and without it 1.6 buffers 2 MiB there and 32 MiB for the backend,
+       it, and without it the proxy buffers 2 MiB there and 32 MiB for the backend,
        so a long run's call would be refused that the backend could take.
   AG15 A Gateway rendered by Maku's maku-gateway chart (CHART_GATEWAYS) is
        judged by the chart's contract instead of a profile (Maku

@@ -155,6 +155,10 @@ anthropic = docs(f"{gw}/anthropic.yaml")
 backend = next(d for d in anthropic if d["kind"] == "AgentgatewayBackend")["spec"]["policies"]["ai"]
 route = next(d for d in anthropic if d["kind"] == "HTTPRoute" and d["metadata"]["name"] == "agentgateway-models-internal")
 listener = next(d for d in docs(f"{gw}/policies-identity.yaml") if d["metadata"]["name"] == "listener-internal")
+frontend = next(d for d in docs(f"{gw}/policy-frontend.yaml") if d["metadata"]["name"] == "frontend")
+max_buffer = frontend["spec"]["frontend"]["http"]["maxBufferSize"]
+assert max_buffer.endswith("Mi")
+max_buffer_bytes = int(max_buffer[:-2]) * 1024 * 1024
 caps = next(d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "capabilities-internal")
 authz = {t["sectionName"]: caps["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"]
          for t in caps["spec"]["targetRefs"]}
@@ -206,6 +210,7 @@ routes.append({"name": "mcp",
 jwt = listener["spec"]["traffic"]["jwtAuthentication"]["providers"][0]
 config = {
     "config": {"adminAddr": f"127.0.0.1:{admin}", "readinessAddr": f"127.0.0.1:{ready}", "statsAddr": f"127.0.0.1:{stats}"},
+    "frontendPolicies": {"http": {"maxBufferSize": max_buffer_bytes}},
     "binds": [{"port": int(port), "listeners": [{"protocol": "HTTP", "policies": {"jwtAuth": {
         "mode": "strict", "providers": [{"issuer": "https://issuer.test", "audiences": jwt["audiences"],
                                          "jwks": {"file": f"{tmp}/jwks.json"}}]}},
@@ -275,6 +280,12 @@ expect "x-ar-model sent twice, the same allowed alias, is refused 403" "403" \
   "$(nomodel $R -H 'x-ar-model: tier-light' -H 'x-ar-model: tier-light')"
 [ -s "$tmp/upstream.jsonl" ] && fail "a repeated x-ar-model reached the upstream: $(cat "$tmp/upstream.jsonl")" \
   || echo "ok    no repeated-header call reached the upstream"
+python3 -c 'import json,sys; json.dump({"model": "tier-standard", "max_tokens": 8, "messages": [{"role": "user", "content": "x" * (9 << 20)}]}, open(sys.argv[1], "w"))' "$tmp/big.json"
+: > "$tmp/upstream.jsonl"
+big="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/v1/chat/completions" \
+  -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' --data-binary "@$tmp/big.json")"
+expect "a body above the buffer the rule reads within is refused 403, not 413" "403" "$big"
+[ -s "$tmp/upstream.jsonl" ] && fail "the oversized body reached the upstream" || echo "ok    the oversized body never reached the upstream"
 expect "no token is still 401" "401 -" "$(call "$gw_port" /v1/chat/completions "" tier-standard)"
 models="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"
 expect "/v1/models keeps its 404: the rule does not target it" "404" "$models"

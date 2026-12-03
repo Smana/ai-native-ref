@@ -181,7 +181,7 @@ pair = [P("x", "reviewer", "internal", ["tier-frontier"], {}), P("x", "implement
         P("x", "tester", "public", ["agent-default"], {})]
 check("a model rule binds the effective model once, one alternative per role of the class, roles in name order",
       gen.model_rule("internal", pair) ==
-      '("x-ar-model" in request.headers ? request.headers["x-ar-model"] : json(request.body).model).with(m, '
+      '("x-ar-model" in request.headers ? request.headers["x-ar-model"] : llm.requestModel).with(m, '
       '("agent-router.implementer.internal" in jwt.aud && m in ["agent-default", "tier-light"]) || '
       '("agent-router.reviewer.internal" in jwt.aud && m in ["tier-frontier"]))')
 with tree() as t:

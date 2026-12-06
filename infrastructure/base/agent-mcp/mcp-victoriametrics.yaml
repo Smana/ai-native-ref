@@ -46,8 +46,8 @@ spec:
               value: ":8081"
             # 0 turns off mcp-go's server→client ping on the GET stream (F29). Envoy's MCP proxy
             # rejected server-initiated requests (envoyproxy/ai-gateway#2715), and the failed ping
-            # killed the harness's MCP session 30 s in. Kept off on agentgateway until a run proves
-            # it relays ping.
+            # killed the harness's MCP session 30 s in. Kept on v1.22.0: it still pings
+            # (measured 2026-12-06).
             - name: MCP_HEARTBEAT_INTERVAL
               value: "0"
           ports:

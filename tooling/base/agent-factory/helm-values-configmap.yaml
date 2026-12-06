@@ -21,9 +21,9 @@ data:
       enabled: true
       image:
         repository: ghcr.io/smana/maku-factory
-        # maku v0.59.0 the chart's appVersion.
+        # maku v0.60.0 the chart's appVersion.
         # renovate: datasource=docker depName=ghcr.io/smana/maku-factory
-        tag: "v0.59.0@sha256:cd01fa180932ad46a782a317000a9ad4b95333f0645399075307925ff08e603b"
+        tag: "v0.60.0@sha256:b1683284e1274fc04b104dfb61c2b2a2172ebc90710fc546177314f0ce226358"
       # Each custom role's brief (Factory.spec.roles, resources/factory.yaml), projected at
       # /etc/agent-factory/config/roles/<file>. A brief is text the role's run reads: no credential,
       # no host name.

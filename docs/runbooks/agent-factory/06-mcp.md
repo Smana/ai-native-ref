@@ -188,11 +188,11 @@ The probe remains the denial-test caller; triager runs use the same route throug
 | A3 | A target is contacted only for its roles | `sh /tmp/mcp.sh internal tools/list`, then `kubectl logs -n runlore deploy/runlore --since=1m \| grep -c mcp` | no `runlore-kb_` tool for the implementer probe; `0` requests at RunLore |
 | A4 | The per-run limit | 85 `tools/call` in a loop from the probe (`for i in $(seq 85); do sh /tmp/mcp.sh internal tools/call '{"name":"flux-operator-mcp_search_flux_docs","arguments":{"query":"x"}}' \| grep -c '"isError":true'; done \| sort \| uniq -c`) | tool errors appear after the bucket empties (two replicas: up to twice the bucket); `tools/list` still answers |
 | A4b | The LLM budget still applies | runbook 04's per-run budget check | an LLM call is still budgeted; the MCP limit counts requests, not LLM tokens |
+| A5 | MCP server versions | `kubectl get pods -n agent-system -o jsonpath='{range .items[*]}{..image}{"\n"}{end}' \| grep mcp` | flux-operator-mcp v0.64.0, mcp-victoriametrics v1.22.0 and mcp-victorialogs v1.11.0 at their pinned digests; `mcp-victoriametrics` memory under its limit after 10 min (`kubectl top pod`) |
 | A6 | A triager's real `tools/call` rate | `sum by (ar_agent) (rate(agentgateway_mcp_requests_total[5m]))` on a triager run, once Maku's cluster tools ship | recorded; the 60/min, burst 20 value is revisited against it |
 
-A5 (new MCP server versions) and the F29 ping re-measurement are deferred: the offline adoption did not have
-those images, release notes or digests. The three server pins and both `MCP_HEARTBEAT_INTERVAL: "0"`
-switches are unchanged in this adoption.
+F29 was re-measured offline on 2026-12-06 with `MCP_HEARTBEAT_INTERVAL` absent: each new VictoriaMetrics
+server sent two `ping` requests in 75 seconds on its initialized GET stream. Both switches therefore stay `0`.
 
 ## Results
 

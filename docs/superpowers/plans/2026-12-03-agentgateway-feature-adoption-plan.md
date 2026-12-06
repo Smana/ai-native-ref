@@ -38,7 +38,7 @@ There is no shadow or dry-run mode for a local rate limit in 1.8.1 (no such CRD 
 
 - Task 1 baseline: with `json(request.body).model`, a gzip Chat Completions body without `x-ar-model` answered `403`; a body above the 8 MiB frontend buffer answered `403`.
 - Task 1 adopted: with `llm.requestModel`, the same gzip body answered `200` and reached the expected alias; the oversized body answered `413`. The no-model, repeated-header and header-precedence regression cases all passed on the real v1.8.1 proxy.
-- Execution is offline: no release, schema or registry lookup may use the network. Facts not available in local artifacts are recorded as blocked instead of fetched.
+- Tasks 1-4 executed offline on 2026-12-03. Tasks 5-6 were completed on 2026-12-06 after network artifact retrieval was authorized; their measurements appear below.
 - Task 2 F1: `jwt.aud` is readable in request guardrails on v1.8.1. All six Secret-shaped inputs, including list and object values, answered HTTP 200 with `isError: true`; the fake server saw no call. Prefixed `flux-operator-mcp_get_kubernetes_resources` calls matched the generated two-spelling condition, so F2 needed no fallback.
 - Task 2 CEL: `string(x) == x` raised `guardrail check failed` for lists and objects. `type(x) != string || x.lowerAscii() in [...]` produced the explicit tool error instead. The standalone config loader treats `$1` as an environment reference, so only the wire harness escapes `$` as `$$`; generated Kubernetes expressions retain `$1`.
 - Task 2 masks: compared offline with Maku's local gitleaks v8.30.1 config. GitHub and AWS prefixes/lengths match. The private-key body minimum is 64 characters, generic key/value secrets require at least 10, and JWT padding is capped at two characters; bearer tokens remain deliberately stricter at 20. No Maku files changed.
@@ -46,9 +46,10 @@ There is no shadow or dry-run mode for a local rate limit in 1.8.1 (no such CRD 
 - Task 3 regression fixture: the invalid-ID bypass case now uses a reviewer's denied `not_granted` tool on its included flux-operator-mcp target. Using the implementer's excluded target would fail earlier with `failed to send message`, bypassing the mcpAuthorization behavior this regression must measure.
 - Task 4: the standalone proxy rejects a local bucket whose `maxTokens` is below `tokensPerFill`. Burst-only capacity 20 with refill 60 failed at startup; `maxTokens = requests + burst = 80` was accepted. On the real proxy, exactly 80 calls passed and the next five returned HTTP 200 tool errors without reaching the server. `tools/list` remained available and another `jwt.sub` had its own bucket. The controller translation itself was not available offline; the wire harness reads its measured capacity from the rendered standalone config.
 - Task 4 budgets: `token-budgets` is Gateway-scoped and remains the LLM token budget. The new MCP route limit is request-counted and does not replace that LLM budget. Local MCP limits have no shadow mode and are enforced immediately.
-- Task 5 blocked offline: the target flux-operator-mcp v0.64.0, mcp-victoriametrics v1.22.0 and mcp-victorialogs v1.11.0 images are not in the local Docker cache. No local release notes, target chart, image digests or real-server tool/resource/prompt listings are available. The local flux-operator clone is at v0.28.0. Pins and overlays remain unchanged; no network lookup or pull was attempted for these artifacts.
-- Task 6 skipped because its prerequisite is blocked: F29 cannot be re-measured on the new VictoriaMetrics images. Both `MCP_HEARTBEAT_INTERVAL: "0"` switches and their explanations remain unchanged.
-- Task 7: the live checklist contains A1-A4, A4b and A6. A5 and F29 are explicitly deferred rather than documented as adopted.
+- Task 5 completed with network access on 2026-12-06: flux-operator-mcp v0.64.0 (chart digest `sha256:e91bd4ccfe3ba68717e4d4cd0d19fb966aa402c5c78d3989a7bc973eac9533ed`), mcp-victoriametrics v1.22.0 and mcp-victorialogs v1.11.0 were measured from their real images. Every granted tool remains; new tools, documentation resources and prompts stay unauthorized. Flux's new skill resources likewise stay unauthorized. The chart still renders `--read-only=true` from `readonly: true`.
+- Flux v0.64.0 does not state 2026-07-28 support in its release notes. A direct initialize requesting that revision negotiated 2025-11-25; the gateway's translated 2026-07-28 `server/discover` remains live check U7 rather than a claimed native server capability.
+- Task 6 F29: with `MCP_HEARTBEAT_INTERVAL` absent, mcp-victoriametrics v1.22.0 and mcp-victorialogs v1.11.0 each sent two JSON-RPC `ping` requests in 75 seconds on the initialized GET stream (HTTP 200). Both switches therefore remain `0`, with the measurements recorded in their comments.
+- Task 7: the live checklist contains A1-A6 and A4b. A5 now names the three adopted server versions; F29 records the offline decision to keep both switches.
 
 ## Three facts the wire test decides
 
@@ -973,7 +974,7 @@ Current releases (looked up 2026-12-03 with `gh release list`): `controlplaneio-
 - Modify: `infrastructure/base/agent-mcp/mcp-victorialogs.yaml:38`
 - Test: `scripts/ci/tests/test-agent-mcp-scope.sh` (`EXPECTED_BACKEND_TOOLS`, line 42)
 
-- [ ] **Step 1: read the release notes before bumping** (the comment at `ocirepo-flux-operator-mcp.yaml:10-12` requires it: a new resource, prompt or tool ships unauthorized or unlisted)
+- [x] **Step 1: read the release notes before bumping** (the comment at `ocirepo-flux-operator-mcp.yaml:10-12` requires it: a new resource, prompt or tool ships unauthorized or unlisted)
 
 ```bash
 for v in v0.61.0 v0.62.0 v0.62.1 v0.63.0 v0.63.1 v0.64.0; do gh release view $v -R controlplaneio-fluxcd/flux-operator --json body -q .body | grep -n -i -E 'mcp|2026-07-28|stateless'; done
@@ -983,7 +984,7 @@ for v in v1.10.0 v1.11.0; do gh release view $v -R VictoriaMetrics/mcp-victorial
 
 Decide the `flux-operator-mcp` version: the newest release whose notes say the MCP server serves the 2026-07-28 revision statelessly (the spec's requirement); if no release says so, take v0.64.0 and write "2026-07-28 support not stated upstream; measured in Step 4" in the PR. Both VictoriaMetrics servers' notes mention "reject stateless GET streams": that is the behaviour Task 6 measures.
 
-- [ ] **Step 2: the tool lists, from the real servers, before the pins**
+- [x] **Step 2: the tool lists, from the real servers, before the pins**
 
 ```bash
 docker run -d --rm --name claude-vm-mcp -p 127.0.0.1:18081:8081 -e MCP_SERVER_MODE=http -e MCP_LISTEN_ADDR=:8081 \
@@ -999,7 +1000,7 @@ docker rm -f claude-vm-mcp
 
 Same for `mcp-victorialogs:v1.11.0` (env `VL_INSTANCE_ENTRYPOINT`; copy the env names from `mcp-victorialogs.yaml:39-51`). Compare with `EXPECTED_BACKEND_TOOLS` (`test-agent-mcp-scope.sh:42`): a tool that disappeared and that a profile names is a blocker (stop and report); a new tool is simply not granted (deny by default), note it in the PR. Also call `resources/list` and `prompts/list`: a new resource or prompt is hidden by the Allow list (`mcp.yaml:13-16`), note it too.
 
-- [ ] **Step 3: the pins**
+- [x] **Step 3: the pins**
 
 ```bash
 crane digest ghcr.io/victoriametrics/mcp-victoriametrics:v1.22.0
@@ -1016,7 +1017,7 @@ crane digest ghcr.io/controlplaneio-fluxcd/flux-operator-mcp:v0.64.0
 
 Check for overlays that restate a pin: `grep -rn 'mcp-victoria\|flux-operator-mcp' infrastructure/aws-0/agent-mcp infrastructure/gcp-0/agent-mcp | grep -E 'v1\.|0\.6'`; move each one found.
 
-- [ ] **Step 4: verify and commit**
+- [x] **Step 4: verify and commit**
 
 ```bash
 bash scripts/ci/tests/test-agent-mcp-scope.sh | tail -1
@@ -1036,7 +1037,7 @@ Expected: `PASS`; the chart still renders the read-only flag from `readonly: tru
 **Files:**
 - Modify (conditionally): `infrastructure/base/agent-mcp/mcp-victoriametrics.yaml:47-52`, `infrastructure/base/agent-mcp/mcp-victorialogs.yaml:46-51`
 
-- [ ] **Step 1: measure, on each new image, with the switch absent**
+- [x] **Step 1: measure, on each new image, with the switch absent**
 
 ```bash
 probe_ping() {  # probe_ping <image> <entrypoint env name>
@@ -1056,7 +1057,7 @@ probe_ping ghcr.io/victoriametrics/mcp-victorialogs:v1.11.0 VL_INSTANCE_ENTRYPOI
 
 If the VictoriaMetrics image also needs `VM_INSTANCE_TYPE=single`, add `-e VM_INSTANCE_TYPE=single` (as `mcp-victoriametrics.yaml:41-42`).
 
-- [ ] **Step 2: decide**
+- [x] **Step 2: decide**
 
 | Result for a server | Action |
 |---|---|
@@ -1065,7 +1066,7 @@ If the VictoriaMetrics image also needs `VM_INSTANCE_TYPE=single`, add `-e VM_IN
 
 Through the gateway the backend is `Stateless`, which has no notification stream at all; the direct measurement is the stricter one, which is why it decides.
 
-- [ ] **Step 3: verify and commit**
+- [x] **Step 3: verify and commit**
 
 ```bash
 kubectl kustomize infrastructure/base/agent-mcp >/dev/null && echo rendered

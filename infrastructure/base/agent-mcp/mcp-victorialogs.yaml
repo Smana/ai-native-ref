@@ -35,7 +35,7 @@ spec:
           # A bump that adds a resource/prompt/template here ships unauthorized:
           # the gateway's Allow list judges tools only, and `resources/*` and `prompts/*`
           # bypassed Envoy's MCPRoute entirely (review M5). Check the release notes before bumping.
-          image: ghcr.io/victoriametrics/mcp-victorialogs:v1.9.0@sha256:753bb4fbe402ca1a782842f44636830f9895736f11d7fe783b924f8a0daf083d
+          image: ghcr.io/victoriametrics/mcp-victorialogs:v1.11.0@sha256:0b3acd058159adc196ace66b2168895d4fbe6cb2ed75bbad49799863ac4dc56e
           env:
             - name: VL_INSTANCE_ENTRYPOINT
               value: http://victoria-logs-victoria-logs-single-server.observability.svc:9428

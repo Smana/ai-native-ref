@@ -4,10 +4,6 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 chart="${AGENT_FACTORY_CHART:-}"
-if [[ -z $chart ]]; then
-  echo "SKIP: set AGENT_FACTORY_CHART to render Maku's integrated chart"
-  exit 77
-fi
 python3 -c 'import yaml' 2>/dev/null || { echo "SKIP: pyyaml not installed"; exit 77; }
 ROOT="$ROOT" CHART="$chart" python3 - <<'PY'
 import os, re, subprocess, sys, tempfile, yaml
@@ -20,10 +16,15 @@ for repo in factory_config.config(root)["repositories"]:
         live = {n for n, c in repo["classes"].items() if not (c or {}).get("shadow") and ((c or {}).get("live") or (c or {}).get("monitor"))}
 values_doc = next(d for d in yaml.safe_load_all(open(os.path.join(root, "tooling/base/agent-factory/helm-values-configmap.yaml")))
                   if d and d.get("kind") == "ConfigMap")
+if chart:
+    chart_args = [chart]
+else:
+    source = yaml.safe_load(open(os.path.join(root, "flux/sources/ocirepo-agent-factory.yaml")))
+    chart_args = [source["spec"]["url"], "--version", source["spec"]["ref"]["tag"]]
 with tempfile.NamedTemporaryFile("w", suffix=".yaml") as f:
     yaml.safe_dump(yaml.safe_load(values_doc["data"]["values.yaml"]), f)
     f.flush()
-    rendered = subprocess.run(["helm", "template", "agent-factory", chart, "-n", "agent-system", "-f", f.name],
+    rendered = subprocess.run(["helm", "template", "agent-factory", *chart_args, "-n", "agent-system", "-f", f.name],
                               check=True, text=True, capture_output=True).stdout
 rules = [r for d in yaml.safe_load_all(rendered) if d and d.get("kind") == "PrometheusRule"
          for g in d["spec"]["groups"] for r in g["rules"] if r.get("alert") == "AgentFactoryClassPausedLong"]

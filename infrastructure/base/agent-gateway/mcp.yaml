@@ -25,12 +25,11 @@ metadata:
 spec:
   mcp:
     prefixMode: Always
-    # Works around #3834 (the session-key Secret is overwritten, live sessions
-    # get 400) and #3622 (one upstream dropping its session kills its tools).
+    # Works around #3622 (one upstream dropping its session kills its tools, open).
     sessionRouting: Stateless
     # A target that is down drops its own tools, not the session: losing
     # VictoriaLogs must not take the other servers' tools with it. Authorization is
-    # unaffected. Explicit, since 1.6 CRDs store no default.
+    # unaffected. Explicit: the CRDs store no default.
     failureMode: FailOpen
     targets:
       - name: flux-operator-mcp

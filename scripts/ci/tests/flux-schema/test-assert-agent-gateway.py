@@ -275,7 +275,7 @@ expect("no x-ar-agent set fails", lambda o: spec_at(o, "AgentgatewayPolicy", "li
        .pop("transformation"), "AG2")
 expect("requiredClaims without sub fails", lambda o: jwt_of(o, "public")["providers"][0]["validation"]
        .update({"requiredClaims": ["exp"]}), "AG2")
-expect("no validation (1.6 stores no default) fails", lambda o: jwt_of(o, "internal")["providers"][0]
+expect("no validation (the CRD stores no default) fails", lambda o: jwt_of(o, "internal")["providers"][0]
        .pop("validation"), "AG2")
 
 print("AG3 strip")
@@ -435,10 +435,10 @@ print("AG9 parameters")
 expect("a LoadBalancer Service fails", lambda o: params(o)["service"]["spec"].update({"type": "LoadBalancer"}), "AG9")
 expect("the default drain fails", lambda o: params(o).update({"shutdown": {"min": 10, "max": 60}}), "AG9")
 expect("N1's old min 120 fails", lambda o: params(o).update({"shutdown": {"min": 120, "max": 660}}), "AG9")
-expect("no shutdown (1.6 stores no default) fails", lambda o: params(o).pop("shutdown"), "AG9")
+expect("no shutdown (the CRD stores no default) fails", lambda o: params(o).pop("shutdown"), "AG9")
 expect("no liveness probe fails", lambda o: params(o)["deployment"]["spec"]["template"]["spec"]["containers"][0]
        .pop("livenessProbe"), "AG9")
-expect("a tag-only image fails", lambda o: params(o).update({"image": {"tag": "v1.6.0"}}), "AG9")
+expect("a tag-only image fails", lambda o: params(o).update({"image": {"tag": "v1.8.1"}}), "AG9")
 
 print("AG11 provider paths")
 expect("a custom format without a path fails", lambda o: zai(o)["ai"]["provider"]["custom"]["formats"][0].pop("path"), "AG11")
@@ -768,7 +768,7 @@ expect("an unknown alias in a model list fails", lambda o: caps(o, "public")["po
        "AG14", "one model Require")
 expect("no tier pinning a model fails", lambda o: find(o, "ConfigMap", gate.FACTORY_VALUES)["data"].update(
     {"values.yaml": yaml.safe_dump({"config": {"tiers": {}}})}), "AG14", "pins a model")
-expect("llm.requestModel, which 1.6 lacks there, fails", lambda o: caps(o, "public")["policy"]["matchExpressions"]
+expect("llm.requestModel, which the committed rule does not use yet, fails", lambda o: caps(o, "public")["policy"]["matchExpressions"]
        .__setitem__(1, caps(o, "public")["policy"]["matchExpressions"][1]
                     .replace(gate.EFFECTIVE_MODEL, "llm.requestModel")), "AG14", "one model Require")
 expect("a body read on /v1/models fails", lambda o: spec_at(o, "AgentgatewayPolicy", "capabilities-internal",

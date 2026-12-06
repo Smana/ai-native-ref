@@ -5,15 +5,15 @@
 # no body to read and must keep its 404. A role may call only the models its profile names; the model
 # a call reaches is x-ar-model when the identity proxy pinned it (P4), else the body's, as in the
 # backends' `model` transformation. A refusal answers 403 and the access log names the run's sub.
-# 1.6 has no llm.requestModel before the backend parses the body, so the rule parses it: a body above
-# the frontend's 8Mi buffer, which the backend could not take either, is refused 403 rather than 413,
-# and so is a gzip body with no x-ar-model, which the rule reads raw.
-# 1.6 adds route rules to the listener's; the listener's Require is repeated in case that changes.
+# The rule parses the body (llm.requestModel replaces that in the adoption PR): a body above the
+# frontend's 8Mi buffer, which the backend could not take either, is refused 403 rather than 413
+# (wire test), and so is a gzip body with no x-ar-model, which the rule reads raw.
+# Route rules add to the listener's; the listener's Require is repeated in case that changes.
 #
 # capabilities-mcp-<listener>, on the listener's MCP route, where a profile constrains a tool's
 # arguments (P3): one Require per role and constrained tool that the call never carries a value the
 # profile's `when` excludes, compared ASCII case-folded. default() lets every other request through,
-# and a call without the argument too: the server answers it. 1.6's mcpAuthorization cannot read
+# and a call without the argument too: the server answers it. mcpAuthorization cannot read
 # arguments, so a refusal answers HTTP 403 rather than hiding the tool; the harness's OpenHands SDK
 # keeps its MCP session after one since 1.55.
 apiVersion: agentgateway.dev/v1alpha1

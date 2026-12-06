@@ -24,13 +24,13 @@ names its listeners, audiences, caller namespace and route namespace:
        Anthropic one from `internal` only (ADR-0054); a rule sends to one
        backend, and a backend of a provider PROVIDER_LISTENERS does not
        know fails rather than passing unjudged; no policy other than the
-       listener ones carries jwtAuthentication. A Z.ai backend uses the custom provider: 1.6 keeps
+       listener ones carries jwtAuthentication. A Z.ai backend uses the custom provider: the proxy keeps
        `openai` for the OpenAI API; on the required Gateway it sets providerOverride: zai, the key
        agent-model-catalog prices it under and the series' provider label.
   AG6  Every MCP authorization is an Allow list whose expressions are each one
        complete alternative (role AND target AND tool names), for the route's
        own class: Allow expressions are OR-ed at runtime (PoC N7). A route-level
-       authorization on an MCP route (capability profiles P3: 1.6's
+       authorization on an MCP route (capability profiles P3:
        mcpAuthorization cannot read arguments) is a Require holding the
        listener's sub prefix, repeated, and argument rules only, each in
        argument_rule's one form for an audience of the route's class. Its value
@@ -70,7 +70,7 @@ names its listeners, audiences, caller namespace and route namespace:
        but its runs would escape the USD caps. Every row names its source,
        the https:// page it was read from, and checkedAt, the YYYY-MM-DD day
        (truthful costs TC1).
-  AG11 A provider with a host override names its path (1.6 sends `/` when the
+  AG11 A provider with a host override names its path (the proxy sends `/` when the
        base has none), and a Z.ai backend routes typed formats only: Detect
        and Passthrough join the path wrongly (#3853).
   AG12 An LLM backend has one provider. One the agent router routes to
@@ -78,13 +78,13 @@ names its listeners, audiences, caller namespace and route namespace:
        (design D8): modelAliases names exactly AGENT_MODELS, with no wildcard;
        a `model` transformation, MODEL_ALLOWLIST, takes x-ar-model when the
        identity proxy pinned it (capability profiles P4), else the body's
-       model, and nulls any name outside AGENT_MODELS, which 1.6 answers 400
+       model, and nulls any name outside AGENT_MODELS, which the proxy answers 400
        "model not specified" (finalize_request_model); and no fixed provider
        model, override or default supplies a model, since each maps every name
        to one. No policy carries aliases or a model mutation: names live on
        the backend. No object removes x-ar-model: removed before the backend
        reads it, the model would follow the body while AG14's rule judged the
-       header (measured on 1.6.0). Any other backend (the PoC) keeps a fixed
+       header (measured). Any other backend (the PoC) keeps a fixed
        model or a `*` catch-all, so it serves only models we list.
   AG13 A backend that dials GitHub is the read-only route of identity design T4:
        TLS, no credential, no policy aimed at it or its routes, reached from
@@ -101,7 +101,7 @@ names its listeners, audiences, caller namespace and route namespace:
        model the factory's tiers pin is in every alternative: a run of that
        tier would otherwise be refused at its first call. A Gateway-scoped
        policy sets frontend.http.maxBufferSize: the rule reads the body within
-       it, and without it 1.6 buffers 2 MiB there and 32 MiB for the backend,
+       it, and without it the proxy buffers 2 MiB there and 32 MiB for the backend,
        so a long run's call would be refused that the backend could take.
   AG15 A Gateway rendered by Maku's maku-gateway chart (CHART_GATEWAYS) is
        judged by the chart's contract instead of a profile (Maku
@@ -119,7 +119,7 @@ names its listeners, audiences, caller namespace and route namespace:
        no namespace: they are read in their HelmRelease's. AG3, AG8 and AG9
        hold on it as on the agent router.
 
-1.6 CRDs store no defaults, so every check reads explicit fields: an absent
+The CRDs store no defaults, so every check reads explicit fields: an absent
 field fails rather than being assumed. The bundle holds base and per-cluster
 renders of the same objects, so the checks run once per cluster.
 
@@ -197,7 +197,7 @@ def model_allowlist(names):
 
 MODEL_ALLOWLIST = model_allowlist(AGENT_MODELS)
 # AG14: the model a call reaches, read where the route's authorization runs, before the backend parses
-# the body (1.6 has no llm.requestModel there): the header MODEL_ALLOWLIST reads, else the body's.
+# the body (the adoption PR moves this to llm.requestModel): the header MODEL_ALLOWLIST reads, else the body's.
 EFFECTIVE_MODEL = (f'("{MODEL_HEADER}" in request.headers ? request.headers["{MODEL_HEADER}"] '
                    f": json(request.body).model)")
 MODEL_MUTATIONS = ("overrides", "defaults")
@@ -592,7 +592,7 @@ def check_zai_provider(objs):
             continue
         override = CUSTOM_PROVIDERS[name]
         if any("custom" not in p for p in providers(b)):
-            out.append(f"AG5: {ref(b)} serves {name} without provider.custom (1.6: openai is for the OpenAI API only)")
+            out.append(f"AG5: {ref(b)} serves {name} without provider.custom (openai is for the OpenAI API only)")
         elif key(b) in priced and any((p.get("custom") or {}).get("providerOverride") != override for p in providers(b)):
             out.append(f"AG5: {ref(b)} serves {name} without provider.custom.providerOverride: {override} "
                        f"(the catalog key agent-model-catalog prices {name} under)")
@@ -911,7 +911,7 @@ def check_provider_paths(objs):
             formats = (prov.get("custom") or {}).get("formats") or []
             pathed = prov.get("path") or prov.get("pathPrefix") or (formats and all(f.get("path") for f in formats))
             if not pathed:
-                out.append(f"AG11: {ref(b)} overrides host {prov['host']} without a path; 1.6 sends `/`")
+                out.append(f"AG11: {ref(b)} overrides host {prov['host']} without a path; the proxy sends `/`")
         name = provider_name(b)
         if name not in CUSTOM_PROVIDERS:
             continue

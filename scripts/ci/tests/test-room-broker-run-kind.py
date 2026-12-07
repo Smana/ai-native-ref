@@ -4,7 +4,8 @@
 the chart's room-broker-config, so the broker reads this repository's config.yaml, while the chart
 renders its RBAC, Service, policies and run-controller from the HelmRelease's values. For every
 cloud's render, the config must restate the values: runs (group, namespace, namePrefix), the run
-issuer's mode and subPattern (the chart's pattern for those runs), and roomTools.auth. A drift
+issuer's mode and subPattern (the chart's pattern for those runs), roomTools.auth and the MCP
+tracing endpoint. A drift
 would leave the broker watching one run kind while the chart grants and admits another. The
 run-controller's model gateway and aliases are agent-gateway/model-gateway's, and so is the planner's
 clients route: each config's human.intake.plan names what broker.modelGateway derives."""
@@ -47,6 +48,8 @@ for cloud in ("aws-0", "gcp-0"):
     checks[f"{cloud}: its subPattern is the chart's for those runs"] = bool(issuers) and issuers[0].get("subPattern") == pattern
     checks[f"{cloud}: roomTools.auth is the values'"] = (
         (config.get("roomTools") or {}).get("auth", "key") == broker["roomTools"].get("auth", "key"))
+    checks[f"{cloud}: the real config enables the values' MCP tracing"] = (
+        (config.get("tracing") or {}).get("otlpEndpoint") == broker["tracing"]["otlpEndpoint"])
     checks[f"{cloud}: the run-controller runs maku.ogenki.io runs"] = (
         values["runController"]["enabled"] is True and runs["group"] == "maku.ogenki.io")
 

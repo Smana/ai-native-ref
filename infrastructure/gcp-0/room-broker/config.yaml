@@ -33,6 +33,9 @@ roomTools:
     url: http://runlore.runlore.svc.cluster.local:8080/mcp
     tools: [kb_search, kb_get]
     roles: [triager]
+# One span per tool call on the human and run MCP servers; config.yaml replaces the chart's config.
+tracing:
+  otlpEndpoint: agent-traces-collector.observability.svc.cluster.local:4317
 # System callers present audience rooms-system (ruling P3).
 systemIssuer:
   issuer: ${oidc_issuer_url}

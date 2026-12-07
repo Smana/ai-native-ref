@@ -25,12 +25,16 @@ This runbook proves four things:
 3. a run of another role has no `cluster` server and no way to the route;
 4. `flux-operator-mcp`'s own RBAC excludes secrets, whatever the gateway allows.
 
-The probe sandbox (`scripts/ops/k8s/agent-probe.yaml`) still reaches the same route with an
-implementer's token: steps 5 and 6 use it for the denials a real run never attempts.
+The local probe in Step 5 uses short-lived ServiceAccount tokens and loopback port-forwards. Maku's
+run-pod admission accepts only run-controller pods, so it refuses the legacy `agent-probe` Sandbox.
+Steps 5 and 6 use the local caller for the denials a real run never attempts.
 
 ## Prerequisites
 
 - Runbook 00 done. See [README.md](README.md).
+- An existing room for the repository you pass to `task agent:run`. Set `ROOM` to its ID and pass
+  `--room "$ROOM"` to both runs below. This runbook requires the room for the `platform` server and
+  Step 3's report; a roomless run cannot satisfy that check.
 - The broker release sets `runController.clusterTools`
   (`kubectl get helmrelease -n agent-system room-broker -o jsonpath='{.spec.values.runController.clusterTools.url}'`
   prints `http://agent-router.agent-gateway.svc.cluster.local:8081/mcp`).
@@ -51,7 +55,7 @@ Expected: both Kustomizations `Ready=True`; both routes `True`.
 ### Step 2 — a triager run gets the `cluster` server, its token and its egress rule
 
 ```bash
-RUN=$(task agent:run -- --role triager --class internal --task "List the Flux Kustomizations that are not Ready, then query VictoriaLogs for one error line from the flux-system namespace in the last hour. Report both in the room. Change nothing." | tail -1)
+RUN=$(task agent:run -- --role triager --class internal --room "$ROOM" --task "List the Flux Kustomizations that are not Ready, then query VictoriaLogs for one error line from the flux-system namespace in the last hour. Call mcp-victorialogs_query with its required start argument set to an RFC3339 timestamp one hour before the call. Report both in the room. Change nothing." | tail -1)
 kubectl wait -n agents agentrun/$RUN --for=jsonpath='{.status.phase}'=Running --timeout=15m
 kubectl get pod -n agents $RUN -o json | jq -r '.spec.volumes[].projected.sources[]?.serviceAccountToken | select(.) | .audience'
 kubectl get pod -n agents $RUN -o json | jq -r '.spec.containers[].env[]? | select(.name|startswith("CLUSTER_MCP")) | "\(.name)=\(.value)"'
@@ -78,7 +82,7 @@ run page's trace, the gateway's `tools/call` spans sit under the run's span (the
 ### Step 4 — another role has no `cluster` server and no route
 
 ```bash
-OTHER=$(task agent:run -- --role implementer --class internal --task "Run 'sleep 300' in the terminal, then finish. Change nothing." | tail -1)
+OTHER=$(task agent:run -- --role implementer --class internal --room "$ROOM" --task "Run 'sleep 300' in the terminal, then finish. Change nothing." | tail -1)
 kubectl wait -n agents agentrun/$OTHER --for=jsonpath='{.status.phase}'=Running --timeout=15m
 kubectl get pod -n agents $OTHER -o json | jq -r '[.spec.containers[].env[]? | select(.name|startswith("CLUSTER_MCP"))] | length'
 kubectl get pod -n agents $OTHER -o json | jq -r '.spec.volumes[].projected.sources[]?.serviceAccountToken | select(.) | .audience'
@@ -93,14 +97,42 @@ holds no rule to the gateway; `No such file or directory` (SC-08: no API token i
 ### Step 5 — what the gateway grants and refuses
 
 ```bash
-kubectl apply -f "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe.yaml
-kubectl wait -n agents sandbox/agent-probe --for=condition=Ready --timeout=10m
-kubectl cp "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe-mcp.sh agents/agent-probe:/tmp/mcp.sh -c probe
-kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh public tools/list | grep -o '"name":"[^"]*"'
-kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal tools/list | grep -o '"name":"[^"]*"'
-kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal tools/call '{"name":"flux-operator-mcp_get_kubernetes_logs","arguments":{"name":"octo-sts","namespace":"agent-system"}}'
+PROBE=agent-mcp-probe-$(date +%s)
+TMP=$(mktemp -d)
+PF=
+cleanup_probe() {
+  trap - EXIT INT TERM HUP
+  [ -z "$PF" ] || kill "$PF" 2>/dev/null || true
+  kubectl delete serviceaccount -n agents "$PROBE" --ignore-not-found --wait=true --timeout=60s
+  rm -rf "$TMP"
+}
+trap cleanup_probe EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+chmod 700 "$TMP"
+mkdir -p "$TMP/secrets/public" "$TMP/secrets/internal" "$TMP/secrets/internal-reviewer"
+kubectl create serviceaccount -n agents "$PROBE"
+kubectl create token -n agents "$PROBE" --audience=agent-router.implementer.public --duration=30m >"$TMP/secrets/public/token"
+kubectl create token -n agents "$PROBE" --audience=agent-router.implementer.internal --duration=30m >"$TMP/secrets/internal/token"
+kubectl create token -n agents "$PROBE" --audience=agent-router.reviewer.internal --duration=30m >"$TMP/secrets/internal-reviewer/token"
+{ printf 'Authorization: Bearer '; cat "$TMP/secrets/internal/token"; } >"$TMP/internal.auth"
+sed -e "s|/var/run/secrets/probe|$TMP/secrets|" -e 's/PORT=8080/PORT=18080/' -e 's/PORT=8081/PORT=18081/' \
+  "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe-mcp.sh >"$TMP/mcp.sh"
+kubectl port-forward --address 127.0.0.1 -n agent-gateway svc/agent-router 18080:8080 18081:8081 >"$TMP/port-forward.log" 2>&1 &
+PF=$!
+ready=000
+for _ in $(seq 1 20); do
+  ready=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/mcp || true)
+  [ "$ready" != 000 ] && break
+  sleep 1
+done
+[ "$ready" != 000 ] || { echo "agent-router port-forward did not start" >&2; exit 1; }
+mcp() { AGENT_ROUTER_HOST=127.0.0.1 sh "$TMP/mcp.sh" "$@"; }
+mcp public tools/list | grep -o '"name":"[^"]*"'
+mcp internal tools/list | grep -o '"name":"[^"]*"'
+mcp internal tools/call '{"name":"flux-operator-mcp_get_kubernetes_logs","arguments":{"name":"octo-sts","namespace":"agent-system"}}'
 kubectl logs -n agent-gateway -l gateway.networking.k8s.io/gateway-name=agent-router --since=2m | grep 'authorization denied for tool'
-kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal-reviewer tools/call '{"name":"flux-operator-mcp_get_kubernetes_resources","arguments":{"apiVersion":"v1","kind":"Secret"}}'
+mcp internal-reviewer tools/call '{"name":"flux-operator-mcp_get_kubernetes_resources","arguments":{"apiVersion":"v1","kind":"Secret"}}'
 ```
 
 Expected:
@@ -154,7 +186,7 @@ are `internal`-only; `public` sees documentation and room tools regardless of ro
 ### Cleanup
 
 ```bash
-kubectl delete -f "$AI_NATIVE_REF_DIR"/scripts/ops/k8s/agent-probe.yaml
+cleanup_probe
 kubectl delete agentrun -n agents $RUN --ignore-not-found
 ```
 
@@ -170,26 +202,29 @@ wire tests already hold each line against the real proxy (`scripts/ci/tests/test
 | U3 | Every policy is accepted | `kubectl get agentgatewaypolicy -A -o json \| jq -r '.items[] \| select(any(.status.ancestors[]?.conditions[]?; .type=="Accepted" and .status!="True")) \| .metadata.name'` | no line |
 | U4 | A denied tool | Step 5's first call | `-32602`, and one `authorization denied for tool` log line |
 | U5 | A denied tool with an invalid `id` | Step 5's first call with `"id":"7 "`, then `null`, then `{"n":7}` (edit the probe's JSON-RPC payload) | refused each time; no `get_kubernetes_logs` line in `kubectl logs -n agent-system deploy/flux-operator-mcp --since=2m` |
-| U6 | `/v1/models` | `kubectl exec -n agents agent-probe -c probe -- sh -c 'curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $(cat /var/run/secrets/probe/internal/token)" http://agent-router.agent-gateway.svc.cluster.local:8081/v1/models'` | `404` |
-| U7 | The 2026-07-28 revision | `kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal server/discover` | `HTTP 200` and a `result` |
+| U6 | `/v1/models` | `curl -s -o /dev/null -w "%{http_code}" -H @"$TMP/internal.auth" http://127.0.0.1:18081/v1/models` | `404` |
+| U7 | The 2026-07-28 revision | `mcp internal server/discover` | `HTTP 200` and a `result` |
 | U8 | The liveness probe is the post-renderer's | `kubectl get deploy -n agentgateway-system agentgateway -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.path}'` | `/readyz` |
 | U9 | A budget outage admits the call | runbook 04, Part D Step 5 | `200` before, during and after the store outage; the wait before admission, recorded (`policy-budgets.yaml` says 10 s on 1.6) |
 
-The probe remains the denial-test caller; triager runs use the same route through `clusterTools`.
+The local probe remains the denial-test caller; triager runs use the same route through `clusterTools`.
 
 ### Adoption (written 2026-12-03, not yet run)
 
 | # | Check | Command | Expected |
 |---|---|---|---|
 | A1 | The model rule reads `llm.requestModel` | a reviewer-class call with a model outside its profile (runbook 04's refusal step) | `403`, and the access log line names `jwt.sub` |
-| A2a | A Secret read is a tool error | `sh /tmp/mcp.sh internal-reviewer tools/call '{"name":"flux-operator-mcp_get_kubernetes_resources","arguments":{"apiVersion":"v1","kind":"Secret"}}'` | `HTTP 200`, `"isError":true`, the message names `kind`; no call in `flux-operator-mcp`'s log |
-| A2b | Tool output is masked | `sh /tmp/mcp.sh internal-reviewer tools/call '{"name":"mcp-victorialogs_query","arguments":{"query":"token=","limit":5}}'` | no `token=<value>` in the answer; `[MASKED:pair]` where one was |
+| A2a | A Secret read is a tool error | `mcp internal-reviewer tools/call '{"name":"flux-operator-mcp_get_kubernetes_resources","arguments":{"apiVersion":"v1","kind":"Secret"}}'` | `HTTP 200`, `"isError":true`, the message names `kind`; no call in `flux-operator-mcp`'s log |
+| A2b | Tool output is masked | `START=$(date -u -d '1 hour ago' +%FT%TZ); mcp internal-reviewer tools/call "$(jq -nc --arg start "$START" '{name:"mcp-victorialogs_query",arguments:{query:"token=",start:$start,limit:5}}')"` | no `token=<value>` in the answer; `[MASKED:pair]` where one was |
 | A2c | The guardrail and the Allow list both apply | `kubectl get agentgatewaypolicy -n agent-system guardrails-mcp agentgateway-mcp-internal -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.ancestors[*].conditions[?(@.type=="Accepted")].status}{"\n"}{end}'`, then Step 5's denied call | both `True`; the denied call still answers `-32602` (two policies set `backend.mcp` on different targets: the offline tests cannot see the controller's merge) |
-| A3 | A target is contacted only for its roles | `sh /tmp/mcp.sh internal tools/list`, then `kubectl logs -n runlore deploy/runlore --since=1m \| grep -c mcp` | no `runlore-kb_` tool for the implementer probe; `0` requests at RunLore |
-| A4 | The per-run limit | 85 `tools/call` in a loop from the probe (`for i in $(seq 85); do sh /tmp/mcp.sh internal tools/call '{"name":"flux-operator-mcp_search_flux_docs","arguments":{"query":"x"}}' \| grep -c '"isError":true'; done \| sort \| uniq -c`) | tool errors appear after the bucket empties (two replicas: up to twice the bucket); `tools/list` still answers |
+| A3 | A target is contacted only for its roles | `mcp internal tools/list`, then `kubectl logs -n runlore deploy/runlore --since=1m \| grep -c mcp` | no `runlore-kb_` tool for the implementer probe; `0` requests at RunLore |
+| A4 | The per-run limit | 85 `tools/call` in a loop from the probe (`for i in $(seq 85); do mcp internal tools/call '{"name":"flux-operator-mcp_search_flux_docs","arguments":{"query":"fl"}}' \| grep -c '"isError":true'; done \| sort \| uniq -c`) | tool errors appear after the bucket empties (two replicas: up to twice the bucket); `tools/list` still answers |
 | A4b | The LLM budget still applies | runbook 04's per-run budget check | an LLM call is still budgeted; the MCP limit counts requests, not LLM tokens |
 | A5 | MCP server versions | `kubectl get pods -n agent-system -o jsonpath='{range .items[*]}{..image}{"\n"}{end}' \| grep mcp` | flux-operator-mcp v0.64.0, mcp-victoriametrics v1.22.0 and mcp-victorialogs v1.11.0 at their pinned digests; `mcp-victoriametrics` memory under its limit after 10 min (`kubectl top pod`) |
 | A6 | A triager's real `tools/call` rate | `sum by (ar_agent) (rate(agentgateway_mcp_requests_total[5m]))` on a triager run, once Maku's cluster tools ship | recorded; the 60/min, burst 20 value is revisited against it |
+
+For A4, keep `fl` or another query of at least two characters: flux-operator-mcp rejects a
+one-character query, so those validation errors do not prove the rate limit.
 
 F29 was re-measured offline on 2026-12-06 with `MCP_HEARTBEAT_INTERVAL` absent: each new VictoriaMetrics
 server sent two `ping` requests in 75 seconds on its initialized GET stream. Both switches therefore stay `0`.

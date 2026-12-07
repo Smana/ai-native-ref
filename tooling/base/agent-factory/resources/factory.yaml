@@ -68,7 +68,7 @@ spec:
       description: "Planned first, judged before review. For wide or unclear tasks."
       budget: frontier
       models: {scoper: gemini-standard, reviewer: gemini-standard}
-      effort: {scoper: medium, reviewer: medium}
+      effort: {scoper: low, reviewer: medium}
       stages:
         - {role: scoper, split: {maxParts: 4}, gate: {when: plan-first}}
         - {role: tester, when: repository.testFirst}

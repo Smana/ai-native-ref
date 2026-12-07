@@ -59,12 +59,16 @@ spec:
       description: "An implementer and a reviewer. The default."
       budget: standard
       stepUp: careful
+      models: {reviewer: gemini-standard}
+      effort: {reviewer: medium}
       stages:
         - {role: implementer, checks: true, stall: true}
         - {role: reviewer, maxRounds: 2}
     careful:
       description: "Planned first, judged before review. For wide or unclear tasks."
       budget: frontier
+      models: {scoper: gemini-standard, reviewer: gemini-standard}
+      effort: {scoper: medium, reviewer: medium}
       stages:
         - {role: scoper, split: {maxParts: 4}, gate: {when: plan-first}}
         - {role: tester, when: repository.testFirst}
@@ -75,6 +79,8 @@ spec:
     thorough:
       description: "Tests first, then two reviews: correctness and security."
       budget: frontier
+      models: {reviewer: gemini-standard}
+      effort: {reviewer: medium}
       stages:
         - {role: tester, when: repository.testFirst}
         - {role: implementer, checks: true, stall: true}
@@ -87,6 +93,8 @@ spec:
     security-reviewer:
       capability: read
       brief: roles/security-reviewer.md
+      model: gemini-standard
+      effort: medium
   # The task outcomes this factory offers (phase F): a change (the default), a plan to approve
   # before any code (label plan-first), a review of a person's pull request (label factory/review)
   # and findings only (label report).
@@ -114,9 +122,9 @@ spec:
   tiers:
     # USD caps price cache reads at their own rate (agent-platform#100, v2 cohort, OD-6 on #2369):
     # runTokens/taskTokens apply only to a run or task the meter cannot price.
-    light:    {model: agent-default, runTokens: 300000,  taskTokens: 600000,  runMinutes: 20, runUSD: 0.51, taskUSD: 1.02}
-    standard: {model: agent-default, runTokens: 1500000, taskTokens: 3000000, runMinutes: 45, runUSD: 2.55, taskUSD: 5.10}
-    frontier: {model: agent-default, runTokens: 4000000, taskTokens: 8000000, runMinutes: 90, runUSD: 6.80, taskUSD: 13.60}
+    light:    {model: agent-default,   runTokens: 300000,  taskTokens: 600000,  runMinutes: 20, runUSD: 0.51, taskUSD: 1.02}
+    standard: {model: agent-default,   runTokens: 1500000, taskTokens: 3000000, runMinutes: 45, runUSD: 2.55, taskUSD: 5.10}
+    frontier: {model: agent-default,   runTokens: 4000000, taskTokens: 8000000, runMinutes: 90, runUSD: 6.80, taskUSD: 13.60}
   # CD22: a revision of another task runs before new intake. One wait reason, no reservation; the review
   # WIP cap and the run slot are still checked first.
   caps: {activeTasks: 3, concurrentRuns: 4, tasksPerDay: 20, maxTextBytes: 14336, awaitingHumanWIP: 5, preferRevisions: true}
@@ -157,7 +165,7 @@ spec:
   # every row with three public catalogs: a new row needs its entry in the MAPPING of
   # scripts/ci/check-price-drift.py, or the check reports it.
   prices:
-    glm-5.3: {input: 1.40, cacheRead: 0.26, output: 4.40, source: "https://docs.z.ai/guides/overview/pricing", checkedAt: "2026-10-16"}
+    glm-5.4: {input: 1.40, cacheRead: 0.26, output: 4.40, source: "https://docs.z.ai/guides/overview/pricing", checkedAt: "2026-12-07"}
     glm-5.3-flashx: {input: 0.37, cacheRead: 0.075, output: 1.25, source: "https://docs.z.ai/guides/overview/pricing", checkedAt: "2026-10-16"}
     glm-5.3-flash: {input: 0.15, cacheRead: 0.03, output: 0.50, source: "https://docs.z.ai/guides/overview/pricing", checkedAt: "2026-10-16"}
     # Feature 15, selectable providers (public only). k3.1-pro is NOMINAL: the owner's Kimi Code

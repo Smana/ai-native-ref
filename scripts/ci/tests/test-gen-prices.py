@@ -34,7 +34,7 @@ spec.loader.exec_module(gen)
 FAILURES = []
 # The truthful costs design, "The charge series": input, output, cached_input, cache_creation_input.
 DESIGN = {
-    "glm-5.3": ("1.40", "4.40", "-1.14", "0.00"),
+    "glm-5.4": ("1.40", "4.40", "-1.14", "0.00"),
     "glm-5.3-flashx": ("0.37", "1.25", "-0.295", "0.00"),
     "glm-5.3-flash": ("0.15", "0.50", "-0.12", "0.00"),
     "k3.1-pro": ("2.00", "10.00", "-1.80", "0.00"),
@@ -146,7 +146,7 @@ with tree() as t:
           "providerOverride each backend sets), Gemini under gcp.vertex_ai (agentgateway's native Vertex AI), nothing else",
           list(cat["providers"]) == ["anthropic", "zai", "moonshot", "mistral", "gcp.vertex_ai"] and list(anthropic) == [
               "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] and list(zai) == [
-              "glm-5.3", "glm-5.3-flashx", "glm-5.3-flash"]
+              "glm-5.4", "glm-5.3-flashx", "glm-5.3-flash"]
           and list(cat["providers"]["moonshot"]["models"]) == ["k3.1-pro"]
           and list(cat["providers"]["mistral"]["models"]) == ["mistral-medium-2604", "mistral-small-2603"]
           and list(cat["providers"]["gcp.vertex_ai"]["models"]) == ["gemini-4-neon", "gemini-4-hydrogen"], str(cat))
@@ -156,7 +156,7 @@ with tree() as t:
           str(anthropic))
     check("GLM has no cacheWrite: an absent column stays absent",
           all("cacheWrite" not in m["rates"] for m in zai.values())
-          and zai["glm-5.3"]["rates"] == {"input": "1.40", "output": "4.40", "cacheRead": "0.26"}, str(zai))
+          and zai["glm-5.4"]["rates"] == {"input": "1.40", "output": "4.40", "cacheRead": "0.26"}, str(zai))
     check("provenance is never rendered into the catalog",
           '"source"' not in (t / gen.CATALOG).read_text() and "checkedAt" not in (t / gen.CATALOG).read_text())
 with tree() as t:

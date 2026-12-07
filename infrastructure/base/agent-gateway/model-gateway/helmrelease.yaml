@@ -58,10 +58,10 @@ spec:
     # public.
     aliases:
       public:
-        agent-default: {provider: zai, model: glm-5.3}
+        agent-default: {provider: zai, model: glm-5.4}
         tier-light: {provider: zai, model: glm-5.3-flash}
         tier-standard: {provider: zai, model: glm-5.3-flashx}
-        tier-frontier: {provider: zai, model: glm-5.3}
+        tier-frontier: {provider: zai, model: glm-5.4}
         kimi-frontier: {provider: moonshot, model: k3.1-pro}
         mistral-standard: {provider: mistral, model: mistral-medium-2604}
         mistral-light: {provider: mistral, model: mistral-small-2603}
@@ -74,13 +74,13 @@ spec:
     # forced to Z.ai glm-5.3, as the Envoy AI gateway served it before. The broker's human.intake.plan
     # calls it with a maku-gateway.client.planner token (../../room-broker). No classifier: cnref runs none.
     clients:
-      planner: {enabled: true, provider: zai, model: glm-5.3}
+      planner: {enabled: true, provider: zai, model: glm-5.4}
     # meter.prices' rates, the Factory's spec.prices (tooling/base/agent-factory/resources/factory.yaml):
     # test-model-gateway-values fails on any difference. The chart renders from them the catalog
     # agent-router's model-catalog.yaml holds.
     modelCatalog:
       prices:
-        glm-5.3: {input: 1.40, cacheRead: 0.26, output: 4.40}
+        glm-5.4: {input: 1.40, cacheRead: 0.26, output: 4.40}
         glm-5.3-flashx: {input: 0.37, cacheRead: 0.075, output: 1.25}
         glm-5.3-flash: {input: 0.15, cacheRead: 0.03, output: 0.50}
         k3.1-pro: {input: 2.00, cacheRead: 0.20, cacheWrite: 2.00, output: 10.00}

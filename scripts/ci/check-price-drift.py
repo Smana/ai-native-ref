@@ -49,6 +49,8 @@ VERTEX = "https://cloud.google.com/vertex-ai/generative-ai/pricing"
 # providers: genai-prices `zai`, not `zhipuai` (CNY converted), and models.dev `zai`, not
 # `zai-coding-plan` (priced 0).
 MAPPING = {
+    "glm-5.4": {"page": ZAI, "genai-prices": "zai/GLM-5.4", "LiteLLM": "zai/glm-5.4",
+                "models.dev": "zai/glm-5.4"},
     "glm-5.3": {"page": ZAI, "genai-prices": "zai/GLM-5.3", "LiteLLM": "zai/glm-5.3",
                 "models.dev": "zai/glm-5.3"},
     "glm-5.3-flashx": {"page": ZAI, "genai-prices": "zai/GLM-5.3-FlashX", "LiteLLM": "zai/glm-5.3-flashx",

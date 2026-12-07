@@ -78,8 +78,8 @@ check((gw.get("broker") or {}).get("serviceAccount") == "room-broker"
       and (gw.get("broker") or {}).get("namespace") == "agent-system",
       "the gateway admits system:serviceaccount:agent-system:room-broker on its clients listener")
 planner = (gw.get("clients") or {}).get("planner") or {}
-check(planner.get("enabled") is True and planner.get("provider") == "zai" and planner.get("model") == "glm-5.3",
-      "the gateway serves the planner client: Z.ai glm-5.3")
+check(planner.get("enabled") is True and planner.get("provider") == "zai" and planner.get("model") == "glm-5.4",
+      "the gateway serves the planner client: Z.ai glm-5.4")
 
 # The static key is gone: no Secret volume, no mount under /etc/room-broker/planner.
 check(not [v for v in broker.get("extraVolumes") or [] if v["name"] == "planner"], "no planner Secret volume")

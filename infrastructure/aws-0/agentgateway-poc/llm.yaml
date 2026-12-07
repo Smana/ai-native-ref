@@ -35,7 +35,7 @@ spec:
   ai:
     provider:
       custom:
-        model: glm-5.3
+        model: glm-5.4
         formats:
           - type: Completions
             path: /api/paas/v4/chat/completions
@@ -64,7 +64,7 @@ spec:
   ai:
     provider:
       custom:
-        model: glm-5.3
+        model: glm-5.4
         formats:
           - type: Messages
             path: /api/anthropic/v1/messages

@@ -68,7 +68,7 @@ At minute 45 or later (or at the run's end if it finishes sooner — record actu
 way):
 
 ```bash
-Q="rate(gen_ai_client_token_usage_sum{ar_agent=\"system:serviceaccount:agents:$LONG\"}[5m])"
+Q="rate(agentgateway_gen_ai_client_token_usage_sum{job=\"model-gateway\", namespace=\"agent-gateway\", ar_agent=\"system:serviceaccount:agents:$LONG\"}[5m])"
 ENC=$(python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))" "$Q")
 kubectl get --raw "/api/v1/namespaces/observability/services/vmsingle-victoria-metrics-k8s-stack:8428/proxy/api/v1/query?query=$ENC" | jq .
 curl -sS --cacert opentofu/$CLOUD/openbao/management/.tls/ca.pem https://vl.priv.$CLOUD.ogenki.io/select/logsql/query --data-urlencode \

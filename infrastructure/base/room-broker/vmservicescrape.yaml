@@ -11,3 +11,6 @@ spec:
     - port: metrics
       path: /metrics
       interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: room-broker

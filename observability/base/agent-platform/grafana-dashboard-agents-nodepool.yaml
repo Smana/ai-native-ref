@@ -1,0 +1,32 @@
+# This platform's Karpenter pool panel; only clusters with Karpenter have these series.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: agents-nodepool
+  namespace: agent-system
+spec:
+  allowCrossNamespaceImport: true
+  folderRef: "agents"
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  json: |
+    {
+      "title": "Agents node pool",
+      "uid": "agents-nodepool",
+      "tags": ["agents"],
+      "schemaVersion": 39,
+      "time": {"from": "now-24h", "to": "now"},
+      "links": [
+        {"title": "Agents", "type": "dashboards", "tags": ["agents"], "asDropdown": false, "includeVars": true, "keepTime": true, "icon": "dashboard"}
+      ],
+      "templating": {"list": [{"name": "datasource", "type": "datasource", "query": "prometheus"}]},
+      "panels": [
+        {"id": 1, "type": "timeseries", "title": "agents-gvisor pool usage over limit",
+         "description": "How much of the agents-gvisor Karpenter pool's CPU and memory limit is in use (AgentGvisorPoolNearLimit). Empty means no Karpenter on this cluster.",
+         "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
+         "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1, "noValue": "not applicable (no Karpenter on this cluster)"}, "overrides": []},
+         "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+         "targets": [{"refId": "A", "legendFormat": "{{resource_type}}", "expr": "sum by (resource_type) (karpenter_nodepools_usage{nodepool=\"agents-gvisor\"}) / sum by (resource_type) (karpenter_nodepools_limit{nodepool=\"agents-gvisor\"})"}]}
+      ]
+    }

@@ -264,8 +264,8 @@ subjects:
     name: agent-traces-collector
     namespace: observability
 ---
-# Default deny both ways (constitution 3.1). Run pods send OTLP/HTTP, agent-router
-# OTLP/gRPC; the collector reads pods from the API server and writes VictoriaTraces.
+# Default deny both ways (constitution 3.1). Run pods send OTLP/HTTP; both agent gateways, the broker
+# and the factory send OTLP/gRPC. The collector reads pods and writes VictoriaTraces.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -292,6 +292,14 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agent-gateway
             gateway.networking.k8s.io/gateway-name: agent-router
+        # The model gateway (maku-gateway), which the runs' model calls cross.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agent-gateway
+            gateway.networking.k8s.io/gateway-name: model-gateway
+        # The broker's two MCP servers.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agent-system
+            app.kubernetes.io/name: room-broker
         # SP3's factory: one root span per task (O20, SP3 R46).
         - matchLabels:
             io.kubernetes.pod.namespace: agent-system

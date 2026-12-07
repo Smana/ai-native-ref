@@ -20,13 +20,15 @@ alongside — runbooks 01–07, since it needs live runs to have produced some s
 ### Step 1 — the VMRules loaded
 
 ```bash
-kubectl get vmrule -n observability agent-platform agent-platform-logs agent-factory agent-rooms -o custom-columns=NAME:.metadata.name,GROUPS:'.spec.groups[*].name'
+kubectl get vmrule -n observability agent-platform -o custom-columns=NAME:.metadata.name,GROUPS:'.spec.groups[*].name'
+kubectl get prometheusrule -n agent-system maku -o custom-columns=NAME:.metadata.name,GROUPS:'.spec.groups[*].name'
+kubectl get vmrule -n agent-system maku-logs -o custom-columns=NAME:.metadata.name,GROUPS:'.spec.groups[*].name'
 ```
 
-Expected: four objects, each listing the group of its own name (`agent-platform`,
-`agent-platform-logs`, `agent-factory`, `agent-rooms`). The logs group carries `type: vlogs` and is
+Expected: the platform VMRule holds only the four platform alerts; the chart's PrometheusRule lists its
+recording and component groups; `maku-logs` holds the LogsQL cache-marker alert. The logs group is
 skipped (visibly, not silently) by `promtool`-based validation — its evidence is querying the
-expression directly, which the next two steps do.
+expression directly.
 
 ### Step 2 — the pod-pending alert expression evaluates, and the gVisor pool has room
 
@@ -50,7 +52,7 @@ Expected: the first query returns `success` (`[]` when no pod is Pending is a pa
 **What this proves:** `AgentSandboxPodPending` is wired to a real metric name (`kube_pod_status_phase`)
 on this cluster, and the `agents-gvisor` pool (`opentofu/gcp/gke/init/sandbox.tf` on gcp-0) has room
 to scale.
-**`AgentGvisorPoolNearLimit` never fires on gcp-0.** Per `observability/base/agent-platform/vmrule.yaml`,
+**`AgentGvisorPoolNearLimit` never fires on gcp-0.** Per `observability/base/agent-platform/vmrule-platform.yaml`,
 that alert reads `karpenter_nodepools_usage`/`karpenter_nodepools_limit` — Karpenter-only metrics
 that have no series here, because gcp-0's `agents-gvisor` pool is a GKE node pool, not a Karpenter
 NodePool. On aws-0 the same alert is the pool's real near-limit signal. On gcp-0 a full pool instead
@@ -58,8 +60,7 @@ surfaces as `AgentSandboxPodPending` — the check above is the direct substitut
 
 ### Step 3 — the refusal-burst alert expression evaluates
 
-The agent router's 401/403 burst is a metric alert since phase H: `AgentGatewayUnauthorizedBurst` in
-`observability/base/agent-platform/vmrule.yaml` counts refusals by `reason` (`JwtAuth`: bad or
+The agent router's 401/403 burst is the chart's `AgentGatewayUnauthorizedBurst`: it counts refusals by `reason` (`JwtAuth`: bad or
 foreign token; `Authorization`: a `sub` outside `agents`). The expression is the rule's own.
 `OctoStsExchangeFailures` is retired with octo-sts.
 
@@ -75,28 +76,28 @@ series.
 
 ### Step 4 — the dashboard renders
 
-Open Grafana at `https://grafana.priv.$CLOUD.ogenki.io`, folder **agents**,
-the capacity panels of the former **Agent platform** dashboard (`uid: agent-platform`, retired: its panels moved
-to **Agent fleet**, `uid: agent-fleet`, and **Agent gateway**, `uid: agent-gateway`; start from **Agents overview**,
-`uid: agents-overview`). Confirm all four panels render without a query error.
+Open Grafana at `https://grafana.priv.$CLOUD.ogenki.io`, folder **agents**. Start from **Agents
+overview**, then open **Agent factory** for runs and run-path health, **Gateway and MCP** for tokens,
+MCP and access logs, and **Agents node pool** for the Karpenter panel. Confirm these four panels
+render without a query error.
 
 > Grafana is SSO-gated (`/api/dashboards/...` returns 401 without a browser session): an agent checks
 > the four expressions through the VM/VL proxy, as in Steps 2–3; the owner looks at the UI once.
 
 | Panel | Expression | Expect |
 |---|---|---|
-| Sandbox pods by phase (Agent fleet) | `sum by (phase) (kube_pod_status_phase{namespace="agents"})` | A line per phase seen during this session |
-| Tokens per run (Agent fleet) | `sum by (ar_agent) (rate(gen_ai_client_token_usage_sum{ar_agent=~"system:serviceaccount:agents:.*"}[5m]))` | Non-empty only while/after a run made model calls (runbooks 01, 03, 07) |
-| agents-gvisor usage over limit (Agent fleet) | `karpenter_nodepools_usage / karpenter_nodepools_limit` for `agents-gvisor` | Empty on gcp-0: Karpenter-only metric, no series on a GKE node pool. Non-empty on aws-0, may be near-zero if the pool scaled to zero |
+| Sandbox pods by phase (Agent factory) | `sum by (phase) (kube_pod_status_phase{namespace="agents"})` | A line per phase seen during this session |
+| Tokens per agent (Gateway and MCP) | `sum by (job, ar_agent) (rate(agentgateway_gen_ai_client_token_usage_sum{job="model-gateway", namespace="agent-gateway", ar_agent=~"system:serviceaccount:agents:.*"}[5m]))` | Non-empty only while/after a run made model calls (runbooks 01, 03, 07) |
+| agents-gvisor usage over limit (Agents node pool) | `karpenter_nodepools_usage / karpenter_nodepools_limit` for `agents-gvisor` | Empty on gcp-0: Karpenter-only metric, no series on a GKE node pool. Non-empty on aws-0, may be near-zero if the pool scaled to zero |
 | Access log: 4xx and 5xx (Agent gateway) | LogsQL, `kubernetes.pod_namespace:"agent-gateway" AND kubernetes.pod_labels.gateway.networking.k8s.io/gateway-name:"model-gateway" \| unpack_json \| filter log.http.status:4*` | Entries for any refusal in the window, such as runbook 04's budget checks |
 
-The "Tokens per run" panel is empty only if no run made model calls in the window. Record "no data"
+The "Tokens per agent" panel is empty only if no run made model calls in the window. Record "no data"
 as a fail only if a run from an earlier runbook definitely made model calls in the last 24h.
 
 ### Step 5 — SP4's gateway metrics, independent of the dashboard
 
 ```bash
-kubectl get --raw "/api/v1/namespaces/observability/services/vmsingle-victoria-metrics-k8s-stack:8428/proxy/api/v1/query?query=sum%20by%20(ar_client)%20(gen_ai_client_token_usage_sum)" | jq '.data.result'
+kubectl get --raw "/api/v1/namespaces/observability/services/vmsingle-victoria-metrics-k8s-stack:8428/proxy/api/v1/query?query=sum%20by%20(ar_client)%20(agentgateway_gen_ai_client_token_usage_sum)" | jq '.data.result'
 ```
 
 Expected: a `promptfoo` (or other API-key client) series if runbook 04 ran in this session, and/or
@@ -139,8 +140,8 @@ A `forbidden` line means the collector's Role is too narrow for `k8s_attributes`
 the Role to the chart preset's `pods` and `namespaces` `get/list/watch`, as a ClusterRole.
 
 **What this proves:** the collector runs on its namespaced Role, and agent-router carries the
-OpenTelemetry tracer. Runs call the model gateway since R3; whether its chart sends spans to the
-collector is not yet recorded, so Step 8's router rows may come back empty.
+OpenTelemetry tracer. The model gateway and broker are also configured to export to this collector;
+Step 8 and the next-live checklist below confirm their spans with real calls.
 
 ### Step 7 — SO-5, and the two runs
 
@@ -261,7 +262,7 @@ never VictoriaTraces directly; the collector accepts only traces.
 kubectl annotate --overwrite agentruns.maku.ogenki.io -n agents run-$A agents.ogenki.io/pull-request=https://github.com/Smana/cloud-native-ref/pull/<a real PR number in this repo>
 kubectl get agentruns.maku.ogenki.io -n agents
 vmq "topk by (run_id) (1, tlast_over_time(agentrun_pull_request_info{run_id=\"$A\"}[1h]))"
-vmq "sum(max_over_time(gen_ai_client_token_usage_sum{ar_agent=\"system:serviceaccount:agents:run-$A\", gen_ai_token_type=~\"input|output\"}[2h]))"
+vmq "sum(max_over_time(agentgateway_gen_ai_client_token_usage_sum{job=\"model-gateway\", namespace=\"agent-gateway\", ar_agent=\"system:serviceaccount:agents:run-$A\", gen_ai_token_type=~\"input|output\"}[2h]))"
 vmq "max(agentrun_budget_max_tokens{run_id=\"$A\"})"
 curl -s --cacert $CA $VL/select/logsql/query --data-urlencode "query=_time:2h kubernetes.pod_namespace:\"agents\" AND kubernetes.pod_name:\"run-$A\" AND kubernetes.container_name:\"harness\" AND _msg:~\"^agent-run\"" | jq -r '."kubernetes.pod_name"' | sort | uniq -c
 curl -s --cacert $CA $VL/select/logsql/query --data-urlencode "query=_time:2h kubernetes.pod_namespace:\"agent-gateway\" AND kubernetes.pod_labels.gateway.networking.k8s.io/gateway-name:\"model-gateway\" | unpack_json | log.x_ar_agent:\"system:serviceaccount:agents:run-$A\"" | jq -r '."log.x_ar_agent"' | sort | uniq -c
@@ -277,7 +278,7 @@ Expected:
   (SO-2).
 
 [OWNER]:
-1. Open **Agent fleet** at `https://grafana.priv.$CLOUD.ogenki.io` and click A's `run_id`.
+1. Open **Agent factory** at `https://grafana.priv.$CLOUD.ogenki.io` and click A's `run_id` in its Runs row.
 2. Check that **Agent run** shows:
    - the phase `Succeeded`, and the reason (empty for a success)
    - the PR link (F18, fixed in 60e02d9a; not yet re-checked live)
@@ -291,6 +292,25 @@ Tear down: `kubectl delete agentruns.maku.ogenki.io -n agents run-$A run-$B; rm 
 
 **What this proves:** SO-1 and SO-2. One run's page shows its outcome, spend, log and trace, and
 nothing from a run beside it.
+
+## Dashboard ownership and the next live session
+
+Maku's `agent-factory` chart owns the product dashboards and alerts. The umbrella release enables
+them in `tooling/base/agent-factory/helm-values-configmap.yaml`; each `GrafanaDashboard` here is only
+a `configMapRef`. Change a product panel or alert in Maku, then move the chart release pin here. This
+repository keeps four platform alerts in `vmrule-platform.yaml`, the inline Agents node-pool page,
+and the separate vLLM and Envoy AI Gateway dashboards.
+
+Record these checks in the next live session, with its date and cluster:
+
+- The seven chart dashboards and Agents node pool appear once each in the agents folder, and run,
+  room and payer links open the right page.
+- `vmalert` evaluates every chart group and `maku-logs` without an error.
+- Each logs and traces panel on Agent run and Gateway and MCP shows data or its explained empty state.
+- A real run's trace contains its model-gateway call and broker MCP tool calls.
+- The run page's gateway cost still matches the factory ledger after the scrape-name migration.
+- AnthropicFleetNearCap, on the priced gateway counter, agrees with the former token-times-price
+  figure for the same window.
 
 ## Results
 

@@ -69,8 +69,8 @@ spec:
       modelAliases:
         tier-light: glm-5.3-flash
         tier-standard: glm-5.3-flashx
-        tier-frontier: glm-5.3
-        agent-default: glm-5.3
+        tier-frontier: glm-5.4
+        agent-default: glm-5.4
       transformations:
         - field: model
           expression: '("x-ar-model" in request.headers ? request.headers["x-ar-model"] : llmRequest.model).with(m, m in ["agent-default", "tier-light", "tier-standard", "tier-frontier"] ? m : null)'
@@ -107,8 +107,8 @@ spec:
       modelAliases:
         tier-light: glm-5.3-flash
         tier-standard: glm-5.3-flashx
-        tier-frontier: glm-5.3
-        agent-default: glm-5.3
+        tier-frontier: glm-5.4
+        agent-default: glm-5.4
       transformations:
         - field: model
           expression: '("x-ar-model" in request.headers ? request.headers["x-ar-model"] : llmRequest.model).with(m, m in ["agent-default", "tier-light", "tier-standard", "tier-frontier"] ? m : null)'

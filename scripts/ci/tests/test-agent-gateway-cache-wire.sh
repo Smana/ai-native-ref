@@ -48,7 +48,7 @@ import sys
 
 PORT, OUT, KIND = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 ZAI_REPLY = json.dumps({
-    "id": "chatcmpl_test", "object": "chat.completion", "model": "glm-5.3",
+    "id": "chatcmpl_test", "object": "chat.completion", "model": "glm-5.4",
     "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
     "usage": {"prompt_tokens": 1000, "completion_tokens": 10, "total_tokens": 1010,
               "prompt_tokens_details": {"cached_tokens": 800}},
@@ -324,7 +324,7 @@ def close(a, b):
 
 # Opus: 100 input at 4.00, 900 cache read at 0.20, 50 cache write at 5.00, 10 output at 20.00 per million.
 OPUS = 0.00103
-# glm-5.3 (Z.ai): 200 uncached input at 1.40, 800 cached at 0.26, 10 output at 4.40 per million.
+# glm-5.4 (Z.ai): 200 uncached input at 1.40, 800 cached at 0.26, 10 output at 4.40 per million.
 GLM = 0.000532
 first = os.environ["METRICS"]
 check(close(cost(first, "anthropic"), OPUS * n),
@@ -332,15 +332,15 @@ check(close(cost(first, "anthropic"), OPUS * n),
 check(close(cost(first, "zai"), GLM),
       f"one Z.ai reply costs {GLM} USD under provider zai, got {cost(first, 'zai')}")
 exact = lookups(first, "Exact")
-check(exact.get(("anthropic", "claude-opus-5-5", "Exact")) == n and exact.get(("zai", "glm-5.3", "Exact")) == 1,
-      f"the lookups are Exact: {n} for anthropic/claude-opus-5-5 and 1 for zai/glm-5.3, got {exact}")
+check(exact.get(("anthropic", "claude-opus-5-5", "Exact")) == n and exact.get(("zai", "glm-5.4", "Exact")) == 1,
+      f"the lookups are Exact: {n} for anthropic/claude-opus-5-5 and 1 for zai/glm-5.4, got {exact}")
 check(not [k for k, v in lookups(first).items() if k[2] != "Exact" and v],
       f"no lookup is Missing, Unpriced or NoCatalog, got {lookups(first)}")
 check(close(cost(os.environ["STREAMED"], "anthropic") - cost(first, "anthropic"), OPUS),
       f"the streamed Opus reply costs {OPUS} USD as the others, got {cost(os.environ['STREAMED'], 'anthropic') - cost(first, 'anthropic')}")
 zbodies = [json.loads(line)["body"] for line in open(os.environ["ZBODIES"])]
-check(len(zbodies) == 1 and zbodies[0].get("model") == "glm-5.3",
-      f"the Z.ai backend's alias reaches the fake as glm-5.3, got {zbodies}")
+check(len(zbodies) == 1 and zbodies[0].get("model") == "glm-5.4",
+      f"the Z.ai backend's alias reaches the fake as glm-5.4, got {zbodies}")
 log = open(os.environ["LOG"]).read()
 # flatten(llm.cost) writes cost.total, cost.input, ... on the request's line.
 check(any("gen_ai.provider.name=anthropic" in l and "cost.total=0.00103 " in l for l in log.splitlines()),

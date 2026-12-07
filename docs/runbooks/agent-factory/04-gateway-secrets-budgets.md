@@ -409,6 +409,35 @@ fires for `key1="agent_system_serviceaccount_agents_agent-probe"`. With the flag
 **What this proves:** the flag refuses a call over budget with a reason the harness logs, and
 only that `sub`'s bucket is touched.
 
+### Step 5 — U9: a store outage fails open (owner)
+
+This drill isolates `agent-ratelimit` from its Valkey store without changing an owned Deployment,
+a budget or a Flux suspension. It refuses to start beside an active run or pod, checks a real call
+before the outage, applies one temporary CiliumNetworkPolicy with an `egressDeny` to Valkey :6379,
+and requires the same real call to answer 200 while the store is unreachable. It then deletes the
+deny policy and requires a third 200, proving the store path recovered. The response body is never
+printed.
+
+Run from this repository's root, on the intended cluster:
+
+```bash
+AGENT_RATELIMIT_OUTAGE_CONFIRM="$(kubectl config current-context)" \
+  ./scripts/ops/k8s/agent-ratelimit-store-outage.sh
+```
+
+Expected: `baseline`, `store_outage` and `restored` lines, each `http=200`; record each
+`total_seconds`, especially the wait before admission during the outage. The policy is Valid before
+the outage call. The script's `EXIT`/signal trap deletes the temporary policy and the agent probe;
+there is no Flux state to restore. If the owner forcibly kills the process, remove both explicitly:
+
+```bash
+kubectl delete cnp -n agent-gateway agent-ratelimit-store-outage-probe --ignore-not-found
+kubectl delete -f scripts/ops/k8s/agent-probe.yaml --ignore-not-found
+```
+
+Offline, `test-agent-ratelimit-store-outage` runs the success path and a failed outage call against
+a fake Kubernetes API, and checks the deny policy, context confirmation and both cleanup paths.
+
 ## Part E — the cache-read share
 
 Internal runs read about 85% of their input from Anthropic's prompt cache; a step that reads

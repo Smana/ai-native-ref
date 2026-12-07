@@ -173,7 +173,7 @@ wire tests already hold each line against the real proxy (`scripts/ci/tests/test
 | U6 | `/v1/models` | `kubectl exec -n agents agent-probe -c probe -- sh -c 'curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $(cat /var/run/secrets/probe/internal/token)" http://agent-router.agent-gateway.svc.cluster.local:8081/v1/models'` | `404` |
 | U7 | The 2026-07-28 revision | `kubectl exec -n agents agent-probe -c probe -- sh /tmp/mcp.sh internal server/discover` | `HTTP 200` and a `result` |
 | U8 | The liveness probe is the post-renderer's | `kubectl get deploy -n agentgateway-system agentgateway -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.path}'` | `/readyz` |
-| U9 | A budget outage admits the call | runbook 04's store-outage step | the wait before admission, recorded (`policy-budgets.yaml` says 10 s on 1.6) |
+| U9 | A budget outage admits the call | runbook 04, Part D Step 5 | `200` before, during and after the store outage; the wait before admission, recorded (`policy-budgets.yaml` says 10 s on 1.6) |
 
 The probe remains the denial-test caller; triager runs use the same route through `clusterTools`.
 

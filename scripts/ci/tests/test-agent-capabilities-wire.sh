@@ -5,11 +5,12 @@
 # The generator renders policy-capabilities.yaml from a copy of the profiles in which
 # reviewer.internal may call tier-standard and tier-light only; the proxy image parameters.yaml pins
 # then serves anthropic.yaml's backend policy and that rendering, standalone, against a fake
-# Anthropic upstream that records the model it is asked for. The rule parses the body where a route's
-# authorization runs (llm.requestModel is the adoption PR's). A grammar gate cannot see that, a request can. Standalone proves the data plane, not the
+# Anthropic upstream that records the model it is asked for. The route authorization reads the typed
+# llm.requestModel (A1); the gzip case measures whether the proxy populates it for an encoded body.
+# A grammar gate cannot see that, a request can. Standalone proves the data plane, not the
 # controller's translation of the CRDs; the live gate does.
-# And its argument rule (P3, gate item 2): the internal MCP route, its Allow list and the rendered
-# capabilities-mcp-internal in front of a fake flux-operator-mcp.
+# And its argument and output guardrails (P3, A2; gate item 2): the internal MCP route, its Allow list and
+# the rendered guardrails-mcp in front of a fake flux-operator-mcp.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -49,13 +50,15 @@ b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 n = int(open(f"{tmp}/modulus").read().strip().split("=", 1)[1], 16)
 json.dump({"keys": [{"kty": "RSA", "kid": "k1", "alg": "RS256", "use": "sig",
                      "n": b64(n.to_bytes((n.bit_length() + 7) // 8, "big")), "e": "AQAB"}]}, open(f"{tmp}/jwks.json", "w"))
-for aud in ("agent-router.reviewer.internal", "agent-router.implementer.internal"):
+for aud, sub, name in (("agent-router.reviewer.internal", "run-wiretest", "agent-router.reviewer.internal"),
+                       ("agent-router.implementer.internal", "run-wiretest", "agent-router.implementer.internal"),
+                       ("agent-router.reviewer.internal", "run-otherrun", "other-run")):
     head = b64(json.dumps({"alg": "RS256", "kid": "k1", "typ": "JWT"}).encode())
     body = b64(json.dumps({"iss": "https://issuer.test", "aud": [aud], "exp": int(time.time()) + 3600,
-                           "sub": "system:serviceaccount:agents:run-wiretest"}).encode())
+                           "sub": f"system:serviceaccount:agents:{sub}"}).encode())
     sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", f"{tmp}/key.pem"], input=f"{head}.{body}".encode(),
                          capture_output=True, check=True).stdout
-    open(f"{tmp}/{aud}.jwt", "w").write(f"{head}.{body}.{b64(sig)}")
+    open(f"{tmp}/{name}.jwt", "w").write(f"{head}.{body}.{b64(sig)}")
 PY
 chmod 644 "$tmp"/*
 
@@ -66,6 +69,11 @@ cp "$ROOT/scripts/ci/gen-capabilities.py" "$tmp/root/scripts/ci/"
 prof="$tmp/root/infrastructure/base/agent-gateway/profiles/reviewer.internal.yaml"
 sed -i 's/^models: .*/models: [tier-standard, tier-light]/' "$prof"
 grep -q '^models: \[tier-standard, tier-light\]$' "$prof" || { echo "cannot narrow $prof" >&2; exit 1; }
+python3 - "$tmp/root/infrastructure/base/agent-gateway/profiles/implementer.internal.yaml" <<'PY' || { echo "cannot narrow the implementer profile" >&2; exit 1; }
+import sys, yaml
+p = yaml.safe_load(open(sys.argv[1])); del p["tools"]["flux-operator-mcp"]
+yaml.safe_dump(p, open(sys.argv[1], "w"), sort_keys=False)
+PY
 python3 "$tmp/root/scripts/ci/gen-capabilities.py" --write "$tmp/root" >/dev/null || { echo "the generator refused the test profile" >&2; exit 1; }
 
 cat > "$tmp/fake.py" <<'PY'
@@ -103,7 +111,7 @@ python3 "$tmp/fake.py" "$up_port" "$tmp/upstream.jsonl" & fake_pid=$!
 cat > "$tmp/fake_mcp.py" <<'PY'
 """Stands in for flux-operator-mcp: answers the handshake, lists two tools, records each tools/call."""
 import http.server, json, sys
-PORT, OUT = int(sys.argv[1]), sys.argv[2]
+PORT, OUT, HITS = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 TOOLS = [{"name": n, "inputSchema": {"type": "object"}} for n in ("search_flux_docs", "get_kubernetes_resources")]
 class Handler(http.server.BaseHTTPRequestHandler):
     def reply(self, code, body=b"", kind="application/json"):
@@ -114,6 +122,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_POST(self):
         msg = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+        with open(HITS, "a") as f:
+            f.write(json.dumps(msg.get("method") if isinstance(msg, dict) else "batch") + "\n")
         if "id" not in msg:  # a notification
             return self.reply(202)
         method = msg.get("method")
@@ -130,7 +140,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif method == "tools/call":
             with open(OUT, "a") as f:
                 f.write(json.dumps(msg["params"]) + "\n")
-            result = {"content": [{"type": "text", "text": "ok"}], "isError": False}
+            leak = ("token=hunter2hunter2 Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345 "
+                    "AKIA" "IOSFODNN7EXAMPLE ghp_" + "a" * 36 + " plain text stays")
+            text = leak if msg["params"].get("arguments", {}).get("query") == "leak" else "ok"
+            result = {"content": [{"type": "text", "text": text},
+                                  {"type": "image", "data": "AAAA", "mimeType": "image/png"}],
+                      "isError": False}
         else:
             result = {}
         self.reply(200, json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}).encode())
@@ -140,7 +155,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 PY
-python3 "$tmp/fake_mcp.py" "$mcp_port" "$tmp/mcp.jsonl" & mcp_pid=$!
+python3 "$tmp/fake_mcp.py" "$mcp_port" "$tmp/mcp.jsonl" "$tmp/hits.jsonl" & mcp_pid=$!
 
 # --- The gateway: the internal listener's JWT, its model route's three rules, anthropic.yaml's backend
 #     policy and the rendered capabilities-internal, as the controller would attach them. ---
@@ -192,25 +207,38 @@ routes.append({"name": "budget", "matches": [{"path": {"pathPrefix": "/budget"}}
 mcp_docs = docs(f"{gw}/mcp.yaml")
 allow = next(d for d in mcp_docs if d["kind"] == "AgentgatewayPolicy" and d["metadata"]["name"] == "agentgateway-mcp-internal")
 mcp_route = next(d for d in mcp_docs if d["kind"] == "HTTPRoute" and d["metadata"]["name"] == "agentgateway-mcp-internal")
-args = next((d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "capabilities-mcp-internal"), None)
+guard = next((d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "guardrails-mcp"), None)
 # RunLore's knowledge MCP (RK12) is a target of the real backend, and with RunLore off its Service does not
 # exist: the host does not resolve. The target is kept as committed, host and all, and the backend's
 # failureMode is the committed one, so the cases below prove an absent RunLore drops its own tools only.
 backend = next(d for d in mcp_docs if d["kind"] == "AgentgatewayBackend")["spec"]["mcp"]
+cond = {t["name"]: t.get("condition") for t in backend["targets"]}
+def with_condition(target):
+    return {**target, **({"condition": cond[target["name"]]} if cond.get(target["name"]) else {})}
 kb = next(t for t in backend["targets"] if t["name"] == "runlore-kb")["static"]
 kb_target = {"name": "runlore-kb", "mcp": {"host": f"http://{kb['host']}:{kb['port']}{kb['path']}"}}
 failure_mode = {"FailOpen": "failOpen", "FailClosed": "failClosed"}[backend["failureMode"]]
 mcp_policies = {"mcpAuthorization": {"rules": [
     {"allow": e} for e in allow["spec"]["backend"]["mcp"]["authorization"]["policy"]["matchExpressions"]]}}
-if args:  # absent while no profile constrains a tool: nothing then binds arguments, and the Secret cases fail
-    mcp_policies["authorization"] = {"rules": [
-        {"require": e} for e in args["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"]]}
+if guard:  # absent until the generator renders it: the Secret and masking cases then fail
+    mcp_policies["mcpGuardrails"] = {"processors": [
+        {"kind": "expression", "methods": {m: phase.lower() for m, phase in p["methods"].items()},
+         **{k: v.replace("$", "$$") for k, v in p["expression"].items()}}
+        for p in guard["spec"]["backend"]["mcp"]["guardrails"]["processors"]]}
+limit = next((d for d in docs(f"{gw}/policy-capabilities.yaml") if d["metadata"]["name"] == "ratelimit-mcp-internal"), None)
+if limit:  # absent until the generator renders it: the rate-limit case then fails
+    SECONDS = {"Seconds": "1s", "Minutes": "60s", "Hours": "3600s"}
+    mcp_policies["localRateLimit"] = {"conditional": [
+        {"condition": c["condition"], "type": "requests", "maxTokens": l["requests"] + l["burst"], "tokensPerFill": l["requests"],
+         "fillInterval": SECONDS[l["unit"]], "key": l["key"]}
+        for c in limit["spec"]["traffic"]["rateLimit"]["conditional"] for l in c["policy"]["local"]]}
 routes.append({"name": "mcp",
                "matches": [{"path": {"pathPrefix": mcp_route["spec"]["rules"][0]["matches"][0]["path"]["value"]}}],
                "policies": mcp_policies,
                "backends": [{"mcp": {"prefixMode": "always", "statefulMode": "stateless", "failureMode": failure_mode,
                                      "targets": [
-                   {"name": "flux-operator-mcp", "mcp": {"host": f"http://127.0.0.1:{mcp_port}/mcp"}}, kb_target]}}]})
+                   with_condition({"name": "flux-operator-mcp", "mcp": {"host": f"http://127.0.0.1:{mcp_port}/mcp"}}),
+                   with_condition(kb_target)]}}]})
 jwt = listener["spec"]["traffic"]["jwtAuthentication"]["providers"][0]
 config = {
     "config": {"adminAddr": f"127.0.0.1:{admin}", "readinessAddr": f"127.0.0.1:{ready}", "statsAddr": f"127.0.0.1:{stats}"},
@@ -273,6 +301,19 @@ nomodel() {  # nomodel <aud> [x-ar-model header value]: status of a body with no
 }
 expect "a body with no model is refused 403" "403" "$(nomodel $R)"
 expect "an empty x-ar-model is refused 403" "403" "$(nomodel $R -H 'x-ar-model;')"
+printf '%s' '{"model": "tier-standard", "max_tokens": 8, "messages": [{"role": "user", "content": "hi"}]}' | gzip > "$tmp/llm.gz"
+gzllm() {  # gzllm [curl args]: status of a gzip body whose model is tier-standard
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/chat/completions" \
+    -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' -H 'content-encoding: gzip' \
+    "$@" --data-binary "@$tmp/llm.gz"
+}
+GZ="$(gzllm)"
+case "$GZ" in
+  200) echo "ok    a gzip body with an allowed model passes: the rule reads llm.requestModel, not the raw body (200)" ;;
+  403) echo "ok    a gzip body with no x-ar-model is refused 403: the proxy does not decode it before the rule" ;;
+  *) fail "a gzip body answered $GZ: neither the model's 200 nor the rule's 403" ;;
+esac
+echo "$GZ" > "$tmp/gz.status"
 # Since 1.7 a repeated header reads as a list in CEL. A list is in no profile's model list: refused,
 # whatever the values and their order, and the upstream sees nothing.
 : > "$tmp/upstream.jsonl"
@@ -288,7 +329,7 @@ python3 -c 'import json,sys; json.dump({"model": "tier-standard", "max_tokens": 
 : > "$tmp/upstream.jsonl"
 big="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/v1/chat/completions" \
   -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' --data-binary "@$tmp/big.json")"
-expect "a body above the buffer the rule reads within is refused 403, not 413" "403" "$big"
+expect "a body above the frontend buffer is refused 413" "413" "$big"
 [ -s "$tmp/upstream.jsonl" ] && fail "the oversized body reached the upstream" || echo "ok    the oversized body never reached the upstream"
 expect "no token is still 401" "401 -" "$(call "$gw_port" /v1/chat/completions "" tier-standard)"
 models="$(curl -s -o "$tmp/models.out" -w '%{http_code}' --max-time 10 "http://127.0.0.1:$gw_port/v1/models" -H "authorization: Bearer $(cat "$tmp/$R.jwt")")"
@@ -340,6 +381,13 @@ grep -q 'flux-operator-mcp_search_flux_docs' "$tmp/rpc.out" \
 grep -q 'runlore-kb_' "$tmp/rpc.out" && fail "tools/list names runlore-kb tools for the reviewer, or for an unreachable target"
 grep -q 'flux-operator-mcp_get_kubernetes_resources' "$tmp/rpc.out" \
   && echo "ok    the constrained tool is still listed (gate item 4)" || fail "tools/list lost get_kubernetes_resources"
+echo "conditional targets (A3)"
+: > "$tmp/hits.jsonl"; rpc agent-router.implementer.internal '{"jsonrpc": "2.0", "id": 3, "method": "tools/list"}' >/dev/null
+[ -s "$tmp/hits.jsonl" ] && fail "a role with no tool on flux-operator-mcp still made the gateway contact it: $(tr '\n' ' ' < "$tmp/hits.jsonl")" \
+  || echo "ok    a role with no tool on a target does not make the gateway contact it"
+grep -q 'flux-operator-mcp_' "$tmp/rpc.out" && fail "tools/list names the excluded target's tools"
+: > "$tmp/hits.jsonl"; rpc $R '{"jsonrpc": "2.0", "id": 3, "method": "tools/list"}' >/dev/null
+[ -s "$tmp/hits.jsonl" ] && echo "ok    a role with tools on the target reaches it" || fail "the reviewer's tools/list never reached flux-operator-mcp"
 # One call in the 2026-07-28 revision: stateless, no initialize, the method in a header too.
 d="$(curl -s -o "$tmp/discover.out" -w '%{http_code}' --max-time 20 "http://127.0.0.1:$gw_port/mcp" \
   -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'content-type: application/json' \
@@ -348,21 +396,28 @@ d="$(curl -s -o "$tmp/discover.out" -w '%{http_code}' --max-time 20 "http://127.
 expect "server/discover in the 2026-07-28 revision answers 200 with no session" "200" "$d"
 grep -q '"result"' "$tmp/discover.out" && echo "ok    server/discover returns a result" \
   || fail "server/discover returned no result: $(head -c 300 "$tmp/discover.out")"
-expect "kind Secret is refused 403, the server untouched" "403 -" \
-  "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Secret"}')"
-expect "kind secret, folded, is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secret"}')"
-expect "kind SecretList, which the client's list lookup resolves to Secrets, is refused 403" "403 -" \
-  "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "SecretList"}')"
-expect "kind secrets, the plural resource name, is refused 403" "403 -" \
-  "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secrets"}')"
-expect "a kind that is a list is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": ["Secret"]}')"
-expect "a kind that is an object is refused 403" "403 -" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": {"k": "Secret"}}')"
+refused() {  # refused <what> <status and arguments>: HTTP 200, a tool error, the server untouched
+  [ "$2" = "200 -" ] && grep -q '"isError":true' "$tmp/rpc.out" \
+    && echo "ok    $1 (a tool error, the server saw no call)" \
+    || fail "$1: want HTTP 200 with isError and no call, got '$2': $(head -c 200 "$tmp/rpc.out")"
+}
+refused "kind Secret is refused as a tool error" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Secret"}')"
+refused "kind secret, folded, is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secret"}')"
+refused "kind SecretList is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "SecretList"}')"
+refused "kind secrets, the plural resource name, is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "secrets"}')"
+refused "a kind that is a list is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": ["Secret"]}')"
+refused "a kind that is an object is refused" "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": {"k": "Secret"}}')"
+grep -q 'kind' "$tmp/rpc.out" && echo "ok    the refusal says which argument" || fail "the refusal does not name the argument"
 # unseen <what> <status and arguments>: framings the rule may not read; the gateway refuses them (4xx)
 # and the server sees no call at all ("-" or nothing recorded).
 unseen() {
   local status="${2%% *}" seen="${2#* }"
   [ "$seen" = "$2" ] && seen=""
-  case "$status" in 4??) ;; *) fail "$1: the gateway did not refuse it: $2"; return ;; esac
+  case "$status" in
+    4??) ;;
+    200) grep -q '"isError":true' "$tmp/rpc.out" || { fail "$1: 200 without a tool error: $2"; return; } ;;
+    *) fail "$1: the gateway did not refuse it: $2"; return ;;
+  esac
   case "$seen" in "" | "-") echo "ok    $1 ($status, the server saw no call)" ;; *) fail "$1: the server saw a call: $2" ;; esac
 }
 SECRET_CALL='{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "flux-operator-mcp_get_kubernetes_resources", "arguments": {"apiVersion": "v1", "kind": "Secret"}}}'
@@ -377,16 +432,26 @@ expect "kind Pod reaches the server" '200 {"apiVersion":"v1","kind":"Pod"}' \
   "$(tool $R get_kubernetes_resources '{"apiVersion": "v1", "kind": "Pod"}')"
 expect "no kind reaches the server, which answers it" '200 {"apiVersion":"v1"}' "$(tool $R get_kubernetes_resources '{"apiVersion": "v1"}')"
 expect "another tool's argument is not the rule's" '200 {"query":"Secret"}' "$(tool $R search_flux_docs '{"query": "Secret"}')"
+echo "the output guardrail (A2)"
+tool $R search_flux_docs '{"query": "leak"}' >/dev/null
+for shape in hunter2hunter2 abcdefghijklmnopqrstuvwxyz012345 AKIA''IOSFODNN7EXAMPLE ghp_aaaaaaaa; do
+  grep -q "$shape" "$tmp/rpc.out" && fail "the tool result still carries $shape"
+done
+for kept in 'token=\[MASKED:pair\]' 'Bearer \[MASKED:bearer\]' 'MASKED:aws-access-token' 'MASKED:github-pat' 'plain text stays' '"type":"image"'; do
+  grep -q "$kept" "$tmp/rpc.out" && echo "ok    the masked result holds $kept" || fail "the masked result lacks $kept: $(head -c 400 "$tmp/rpc.out")"
+done
+expect "a result with nothing secret-shaped is untouched" '200 {"query":"Secret"}' "$(tool $R search_flux_docs '{"query": "Secret"}')"
+grep -q '"text":"ok"' "$tmp/rpc.out" && echo "ok    its text is the server's" || fail "a clean result was rewritten: $(head -c 200 "$tmp/rpc.out")"
 passes "a GET passes the rule (the stateless backend answers it)" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
   "http://127.0.0.1:$gw_port/mcp" -H "authorization: Bearer $(cat "$tmp/$R.jwt")" -H 'accept: text/event-stream')"
 
 # GHSA-qm3r-hhvc-62cp (fixed in 1.7.0): a tools/call with an invalid id skipped mcpAuthorization. The
-# implementer's Allow list does not grant get_kubernetes_resources; the fake server echoes any id, so
-# only the gateway stands between the call and the server.
-I=agent-router.implementer.internal
+# reviewer's Allow list does not grant not_granted on its included flux-operator-mcp target; the fake server
+# echoes any id, so only the gateway stands between the call and the server.
+I=agent-router.reviewer.internal
 denied_id() {  # denied_id <what> <id as raw JSON>
   local got
-  got="$(rpc $I "{\"jsonrpc\": \"2.0\", \"id\": $2, \"method\": \"tools/call\", \"params\": {\"name\": \"flux-operator-mcp_get_kubernetes_resources\", \"arguments\": {\"apiVersion\": \"v1\", \"kind\": \"Pod\"}}}")"
+  got="$(rpc $I "{\"jsonrpc\": \"2.0\", \"id\": $2, \"method\": \"tools/call\", \"params\": {\"name\": \"flux-operator-mcp_not_granted\", \"arguments\": {\"apiVersion\": \"v1\", \"kind\": \"Pod\"}}}")"
   if [ "${got#* }" != "-" ]; then fail "$1: the server saw the call: $got"; return; fi
   grep -q '"isError":false' "$tmp/rpc.out" && { fail "$1: the client got a tool result: $(head -c 200 "$tmp/rpc.out")"; return; }
   echo "ok    $1 (${got%% *}, the server saw no call)"
@@ -401,6 +466,22 @@ docker logs "$gw" 2>&1 | grep -q 'authorization denied for tool' \
 denied_id "a denied tool with id \"7 \" (a number as a string with a space) is refused" '"7 "'
 denied_id "a denied tool with id null is refused" null
 denied_id "a denied tool with an object id is refused" '{"n": 7}'
+
+echo "the tools/call rate limit (A4)"
+cap="$(python3 -c 'import sys,yaml; c=yaml.safe_load(open(sys.argv[1])); print(next(r for r in c["binds"][0]["listeners"][0]["routes"] if r["name"]=="mcp")["policies"].get("localRateLimit",{}).get("conditional",[{}])[0].get("maxTokens",0))' "$tmp/gateway.yaml")"
+[ "$cap" -gt 0 ] || fail "no local rate limit on the MCP route"
+okc=0; errc=0
+for _ in $(seq 1 $((cap + 5))); do
+  tool other-run search_flux_docs '{"query": "x"}' >/dev/null
+  if grep -q '"isError":true' "$tmp/rpc.out"; then errc=$((errc + 1)); else okc=$((okc + 1)); fi
+done
+[ "$okc" -le "$cap" ] && [ "$okc" -ge $((cap - 1)) ] && [ "$errc" -ge 5 ] \
+  && echo "ok    a run's tools/call beyond its bucket ($cap) answers a tool error ($okc passed, $errc limited)" \
+  || fail "the per-run limit did not hold: $okc passed, $errc limited, bucket $cap"
+expect "a limited call is HTTP 200, a tool error, and never reaches the server" "200 -" "$(tool other-run search_flux_docs '{"query": "x"}')"
+expect "tools/list is not counted: the same run still lists" "200 -" "$(rpc other-run '{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}')"
+grep -q 'flux-operator-mcp_search_flux_docs' "$tmp/rpc.out" && echo "ok    and the list is served" || fail "tools/list was limited: $(head -c 200 "$tmp/rpc.out")"
+expect "another run has its own bucket" '200 {"query":"x"}' "$(tool $R search_flux_docs '{"query": "x"}')"
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; exit 1; }
 echo PASS

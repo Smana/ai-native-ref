@@ -8,7 +8,8 @@
 # The capability profiles (infrastructure/base/agent-gateway/profiles/) must grant the same sets
 # as mcp.yaml's Allow lists (capability profiles design, gate 4).
 # get_kubernetes_resources never runs with kind Secret: the profiles' when and
-# policy-capabilities.yaml hold exactly the frozen argument rules (P3), read independently.
+# policy-capabilities.yaml (a guardrail on the agent-mcp backend) hold exactly the frozen argument rules (P3),
+# read independently.
 #
 # Allowlists, not denylists (review round 1): a set that must equal an exact expectation
 # catches an addition denylisting three tool names never could -- `flags`/`export` sneaking
@@ -189,18 +190,22 @@ for fname in sorted(os.listdir(PROFILE_DIR)) if os.path.isdir(PROFILE_DIR) else 
                     (m.group(1), tuple(v.lower() for v in re.findall(r'"([^"]+)"', m.group(2))))
 if got != EXPECTED_ARGUMENT_RULES:
     errors.append(f"profiles: argument rules are {got}, expected {EXPECTED_ARGUMENT_RULES}")
-args = _agw.argument_rule(_agw.PROFILES[("agent-gateway", "agent-router")])
+args = _agw.refusal_rule(_agw.PROFILES[("agent-gateway", "agent-router")])
 CAPS_FILE = os.path.join(root, "infrastructure/base/agent-gateway/policy-capabilities.yaml")
 got = {}
-for pol in (d for d in yaml.safe_load_all(open(CAPS_FILE)) if d):
-    if not {t.get("name") for t in pol["spec"]["targetRefs"]} & set(AGW_ROUTES):
-        continue
-    for e in pol["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"]:
-        m = args.match(e)
-        if m:
-            got.setdefault(f"agent-router.{m['role']}.{m['cls']}", {})[(m["target"], m["tool"])] = (m["arg"], tuple(re.findall(r'"([^"]+)"', m["values"])))
-        elif not e.startswith("jwt.sub.startsWith("):
-            errors.append(f"policy-capabilities.yaml: {pol['metadata']['name']}: outside the argument grammar: {e}")
+guards = [d for d in yaml.safe_load_all(open(CAPS_FILE)) if d and d["metadata"]["name"] == "guardrails-mcp"]
+if len(guards) != 1:
+    errors.append(f"policy-capabilities.yaml: expected one guardrails-mcp policy, found {len(guards)}")
+for pol in guards:
+    procs = pol["spec"]["backend"]["mcp"]["guardrails"]["processors"]
+    for p in procs[:-1]:
+        m = args.match(p["expression"].get("condition", ""))
+        if not m or p.get("methods") != {"tools/call": "Request"} or "reject" not in p["expression"]:
+            errors.append(f"policy-capabilities.yaml: guardrails-mcp: outside the refusal grammar: {p}")
+            continue
+        got.setdefault(f"agent-router.{m['role']}.{m['cls']}", {})[(m["target"], m["tool"])] = (m["arg"], tuple(re.findall(r'"([^"]+)"', m["values"])))
+    if procs[-1].get("methods") != {"tools/call": "Response"} or "transform" not in procs[-1]["expression"]:
+        errors.append("policy-capabilities.yaml: guardrails-mcp must end with the tools/call Response mask")
 if got != EXPECTED_ARGUMENT_RULES:
     errors.append(f"policy-capabilities.yaml: argument rules are {got}, expected {EXPECTED_ARGUMENT_RULES}")
 

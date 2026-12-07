@@ -10,7 +10,7 @@ spec:
     # A bump that adds a resource/prompt/template here ships unauthorized:
     # `resources/*` and `prompts/*` bypass MCPRoute authorization entirely
     # (review M5). Check the release notes before bumping.
-    tag: "0.60.0"
+    tag: "0.64.0"
   verify:
     provider: cosign
     matchOIDCIdentity:

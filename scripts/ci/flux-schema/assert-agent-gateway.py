@@ -29,13 +29,14 @@ names its listeners, audiences, caller namespace and route namespace:
        agent-model-catalog prices it under and the series' provider label.
   AG6  Every MCP authorization is an Allow list whose expressions are each one
        complete alternative (role AND target AND tool names), for the route's
-       own class: Allow expressions are OR-ed at runtime (PoC N7). A route-level
-       authorization on an MCP route (capability profiles P3:
-       mcpAuthorization cannot read arguments) is a Require holding the
-       listener's sub prefix, repeated, and argument rules only, each in
-       argument_rule's one form for an audience of the route's class. Its value
-       is lower case: the rule folds the argument, so an upper-case value would
-       never match and the rule would refuse nothing.
+       own class: Allow expressions are OR-ed at runtime (PoC N7). An argument
+       rule (capability profiles P3) is a request-phase guardrail processor on
+       the MCP backend in refusal_rule's one form; the same policy ends with
+       the output mask. No route-level authorization sits on an MCP route. Every
+       MCP route has exactly one conditional local rate limit: tools/call only,
+       keyed by jwt.sub (per run). Its
+       value is lower case: the rule folds the argument, so an upper-case value
+       would never match and the rule would refuse nothing.
   AG7  Every listener with an LLM route answers an Exact /v1/models with a
        404 direct response (PoC N3).
   AG8  Every rateLimit.global fails open, charges Tokens at the run meter's
@@ -96,13 +97,14 @@ names its listeners, audiences, caller namespace and route namespace:
        authorization (capability profiles P2): a Require holding the
        listener's sub prefix, repeated, and one model rule over
        EFFECTIVE_MODEL naming each of the listener's audiences. A rule a
-       directResponse answers (/v1/models, AG7) carries no authorization that
-       reads the body: its GET would be refused 403 before its 404. Every
+       directResponse answers (/v1/models, AG7) carries no model authorization:
+       its GET has no model and would be refused 403 before its 404. Every
        model the factory's tiers pin is in every alternative: a run of that
        tier would otherwise be refused at its first call. A Gateway-scoped
-       policy sets frontend.http.maxBufferSize: the rule reads the body within
-       it, and without it the proxy buffers 2 MiB there and 32 MiB for the backend,
-       so a long run's call would be refused that the backend could take.
+       policy sets frontend.http.maxBufferSize: the proxy parses the model
+       within it, and a federated tools/list needs it; without it the proxy
+       buffers 2 MiB there and 32 MiB for the backend, so a long run's call
+       would be refused that the backend could take.
   AG15 A Gateway rendered by Maku's maku-gateway chart (CHART_GATEWAYS) is
        judged by the chart's contract instead of a profile (Maku
        docs/gateway.md): its listeners and ports, routes from its own
@@ -196,10 +198,10 @@ def model_allowlist(names):
 
 
 MODEL_ALLOWLIST = model_allowlist(AGENT_MODELS)
-# AG14: the model a call reaches, read where the route's authorization runs, before the backend parses
-# the body (the adoption PR moves this to llm.requestModel): the header MODEL_ALLOWLIST reads, else the body's.
+# AG14: the model a call reaches, read where the route's authorization runs: the header MODEL_ALLOWLIST
+# reads, else llm.requestModel (route-level since agentgateway 1.7).
 EFFECTIVE_MODEL = (f'("{MODEL_HEADER}" in request.headers ? request.headers["{MODEL_HEADER}"] '
-                   f": json(request.body).model)")
+                   f": llm.requestModel)")
 MODEL_MUTATIONS = ("overrides", "defaults")
 # Identity design T4: the internal listener's GitHub route reads, never writes. Git's
 # smart-HTTP fetch is these two requests; a push is GET ?service=git-receive-pack then
@@ -298,14 +300,15 @@ def alternative(prof):
         rf' && mcp\.tool\.name (== {name}|in \[{name}(, {name})*\])$')
 
 
-def argument_rule(prof):
-    """P3's grammar, as gen-capabilities.py renders it: one audience's call of one tool never carries any of
-    a set of argument values, compared folded. Reused by test-agent-mcp-scope."""
+def refusal_rule(prof):
+    """P3's grammar, as gen-capabilities.py renders it into a guardrail: one audience's call of one tool
+    carrying any of a set of argument values, compared folded, or a non-string. Reused by test-agent-mcp-scope."""
+    field = r"mcp\.params\.arguments\.(?P=arg)"
     return re.compile(
-        rf'^!\("{re.escape(prof.aud_prefix)}\.(?P<role>[a-z]+)\.(?P<cls>public|internal)" in jwt\.aud'
-        r' && default\(mcp\.tool\.target, ""\) == "(?P<target>[a-z0-9-]+)"'
-        r' && default\(mcp\.tool\.name, ""\) == "(?P<tool>[a-z0-9_]+)"\)'
-        r' \|\| !\(default\(mcp\.tool\.arguments\.(?P<arg>[A-Za-z_][A-Za-z0-9_]*), ""\)\.lowerAscii\(\)'
+        rf'^"{re.escape(prof.aud_prefix)}\.(?P<role>[a-z]+)\.(?P<cls>public|internal)" in jwt\.aud'
+        r' && mcp\.params\.name in \["(?P<tool>[a-z0-9_]+)", "(?P<target>[a-z0-9-]+)_(?P=tool)"\]'
+        r' && has\(mcp\.params\.arguments\) && has\(mcp\.params\.arguments\.(?P<arg>[A-Za-z_][A-Za-z0-9_]*)\)'
+        rf' && \(type\({field}\) != string \|\| {field}\.lowerAscii\(\)'
         r' in \[(?P<values>"[a-z0-9._/-]+"(?:, "[a-z0-9._/-]+")*)\]\)$')
 
 
@@ -619,30 +622,48 @@ def check_mcp_authz(objs):
                     out.append(f"AG6: {ref(p)} expression is not one complete alternative: {e}")
                 elif m.group("cls") not in classes:
                     out.append(f"AG6: {ref(p)} grants a {m.group('cls')} audience on {sorted(classes)} routes: {e}")
-    # This loop validates the argument policies that exist; that a constrained profile has one is the scope
-    # suite's job (EXPECTED_ARGUMENT_RULES) and the drift suite's (P1 R5, R6): do not rely on AG6 alone.
+    # A2: the argument rules live in a guardrail on the MCP backend. This validates the processors that
+    # exist; that a constrained profile has one is the scope suite's job (EXPECTED_ARGUMENT_RULES).
     mcp_backends = {key(b) for b in kind(objs, "AgentgatewayBackend") if spec_of(b).get("mcp")}
+    grammars = [refusal_rule(prof) for _, prof in profiled(objs)]
     for g, prof in profiled(objs):
-        grammar = argument_rule(prof)
         for p in policies(objs):
             authz = (spec_of(p).get("traffic") or {}).get("authorization")
             names = {t.get("name") for t in spec_of(p).get("targetRefs") or [] if t.get("kind") in ROUTE_KINDS}
-            routes = [r for r in routes_on(objs, g) if meta(r).get("name") in names
-                      and meta(r).get("namespace") == meta(p).get("namespace") and backend_refs(r) & mcp_backends]
-            if authz is None or not routes:
+            if authz is not None and any(meta(r).get("name") in names and meta(r).get("namespace") == meta(p).get("namespace")
+                                         and backend_refs(r) & mcp_backends for r in routes_on(objs, g)):
+                out.append(f"AG6: {ref(p)} is a route-level authorization on an MCP route: argument rules are "
+                           "guardrails on the backend since agentgateway 1.8 (a 403 there breaks the client's transport)")
+            procs = (((spec_of(p).get("backend") or {}).get("mcp") or {}).get("guardrails") or {}).get("processors")
+            if procs is None:
                 continue
-            classes = {s for r in routes for s in listeners_of(r, g)}
-            exprs = (authz.get("policy") or {}).get("matchExpressions") or []
-            if authz.get("action") != "Require" or sub_prefix(prof) not in exprs:
-                out.append(f"AG6: {ref(p)} on an MCP route must Require {sub_prefix(prof)}: the listener's rule, repeated")
-            for e in exprs:
-                if e == sub_prefix(prof):
-                    continue
-                m = grammar.match(e)
-                if not m:
-                    out.append(f"AG6: {ref(p)} expression is not one argument rule (P3): {e}")
-                elif m.group("cls") not in classes:
-                    out.append(f"AG6: {ref(p)} binds a {m.group('cls')} audience on {sorted(classes)} routes: {e}")
+            if not all(t.get("kind") == "AgentgatewayBackend" and (meta(p).get("namespace"), t.get("name")) in mcp_backends
+                       for t in spec_of(p).get("targetRefs") or []):
+                out.append(f"AG6: {ref(p)} holds MCP guardrails and must target the MCP AgentgatewayBackend only")
+            masks = [x for x in procs if x.get("methods") == {"tools/call": "Response"} and "transform" in (x.get("expression") or {})]
+            if len(masks) != 1 or procs[-1] is not masks[0]:
+                out.append(f"AG6: {ref(p)} needs exactly one tools/call Response transform, last: the output mask")
+            for x in procs[:-1]:
+                e = x.get("expression") or {}
+                if x.get("methods") != {"tools/call": "Request"} or "reject" not in e \
+                        or not any(grammar.match(e.get("condition", "")) for grammar in grammars):
+                    out.append(f"AG6: {ref(p)} processor is not one argument refusal (P3): {e.get('condition')}")
+    # A4: every MCP route of a profiled gateway carries the per-run tools/call limit, and only that one.
+    for g, prof in profiled(objs):
+        if not prof.required:
+            continue
+        for r in routes_on(objs, g):
+            if not backend_refs(r) & mcp_backends:
+                continue
+            found = [(spec_of(p).get("traffic") or {}).get("rateLimit") for p in policies(objs)
+                     if meta(p).get("namespace") == meta(r).get("namespace")
+                     and any(t.get("kind") in ROUTE_KINDS and t.get("name") == meta(r).get("name") for t in spec_of(p).get("targetRefs") or [])
+                     and "rateLimit" in (spec_of(p).get("traffic") or {})]
+            ok = len(found) == 1 and len(found[0].get("conditional") or []) == 1 \
+                and found[0]["conditional"][0].get("condition") == 'mcp.methodName == "tools/call"' \
+                and all(l.get("key") == "jwt.sub" and l.get("requests") for l in (found[0]["conditional"][0].get("policy") or {}).get("local") or [{}])
+            if not ok:
+                out.append(f"AG6: {ref(r)} needs one rate limit on tools/call keyed by jwt.sub (per run); found {found}")
     return out
 
 
@@ -1059,8 +1080,9 @@ def check_model_authz(objs):
                 found = covering.get(name, []) + covering.get(None, [])
                 if name in answered or None in answered:
                     for p, authz in found:
-                        if "request.body" in json.dumps(authz):
-                            out.append(f"AG14: {ref(p)} reads the body on {ref(r)} rule {name}, which a directResponse "
+                        if any(e.startswith(EFFECTIVE_MODEL)
+                               for e in (authz.get("policy") or {}).get("matchExpressions") or []):
+                            out.append(f"AG14: {ref(p)} requires a model on {ref(r)} rule {name}, which a directResponse "
                                        "answers: its GET would be refused 403 before its 404")
                     continue
                 for listener in sorted(listeners_of(r, g)):

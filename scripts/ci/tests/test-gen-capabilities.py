@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # requires: python3
 """Tests for scripts/ci/gen-capabilities.py, which renders mcp.yaml's MCP Allow lists (P1) and
-policy-capabilities.yaml's model rules (P2) and argument rules (P3) from the profiles.
+policy-capabilities.yaml's model rules (P2) and MCP guardrails (P3, A2) from the profiles.
 
 Each case copies the real infrastructure/base/agent-gateway/ into a temporary root, changes one
 thing and runs the generator there: the profiles rebuild every list and the policy file byte for
@@ -13,6 +13,7 @@ Run: python3 scripts/ci/tests/test-gen-capabilities.py
 import contextlib
 import importlib.util
 import io
+import json
 import pathlib
 import re
 import shutil
@@ -69,7 +70,7 @@ def rules(root):
     return {d["metadata"]["name"]: ([t.get("sectionName") for t in d["spec"]["targetRefs"]],
                                     d["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"])
             for d in yaml.safe_load_all(caps(root).read_text())
-            if d and not d["metadata"]["name"].startswith("capabilities-mcp-")}
+            if d and d["metadata"]["name"].startswith("capabilities-")}
 
 
 def edit(root, name, change):
@@ -181,7 +182,7 @@ pair = [P("x", "reviewer", "internal", ["tier-frontier"], {}), P("x", "implement
         P("x", "tester", "public", ["agent-default"], {})]
 check("a model rule binds the effective model once, one alternative per role of the class, roles in name order",
       gen.model_rule("internal", pair) ==
-      '("x-ar-model" in request.headers ? request.headers["x-ar-model"] : json(request.body).model).with(m, '
+      '("x-ar-model" in request.headers ? request.headers["x-ar-model"] : llm.requestModel).with(m, '
       '("agent-router.implementer.internal" in jwt.aud && m in ["agent-default", "tier-light"]) || '
       '("agent-router.reviewer.internal" in jwt.aud && m in ["tier-frontier"]))')
 with tree() as t:
@@ -207,49 +208,67 @@ with tree() as t:
           in changed[0][1] and "public" not in changed[0][1], str(changed))
     check("mcp.yaml is untouched by a model change", mcp(t).read_bytes() == (GW / "mcp.yaml").read_bytes())
 
-print("argument rules (P3)")
-GOLDEN = """\
-apiVersion: agentgateway.dev/v1alpha1
-kind: AgentgatewayPolicy
-metadata:
-  name: capabilities-mcp-internal
-  namespace: agent-system
-spec:
-  targetRefs:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      name: agentgateway-mcp-internal
-  traffic:
-    authorization:
-      action: Require
-      policy:
-        matchExpressions:
-          - 'jwt.sub.startsWith("system:serviceaccount:agents:")'
-          - '!("agent-router.reviewer.internal" in jwt.aud && default(mcp.tool.target, "") == "flux-operator-mcp" && default(mcp.tool.name, "") == "get_kubernetes_resources") || !(default(mcp.tool.arguments.kind, "").lowerAscii() in ["secret", "secretlist", "secrets"])'
-"""
+print("guardrails (P3, A2)")
+
+
+def guard(root):
+    return next((d for d in yaml.safe_load_all(caps(root).read_text()) if d and d["metadata"]["name"] == "guardrails-mcp"), None)
+
+
+def processors(root):
+    return guard(root)["spec"]["backend"]["mcp"]["guardrails"]["processors"]
+
+
 with tree() as t:
     unconstrained(t)
     code, out = run(t, "--write")
-    check("profiles without a when render no argument policy", code == 0 and "name: capabilities-mcp-" not in caps(t).read_text(), out)
+    check("no route-level argument policy is rendered any more", code == 0 and "name: capabilities-mcp-" not in caps(t).read_text(), out)
+    check("profiles without a when still render the output mask, alone",
+          [p["methods"] for p in processors(t)] == [{"tools/call": "Response"}], str(processors(t)))
     edit(t, "reviewer.internal.yaml", constrained)
-    code, out = run(t, "--write")
-    text = caps(t).read_text()
-    check("a constrained tool renders capabilities-mcp-internal on the internal MCP route (golden)",
-          code == 0 and text.split("---\n")[-1] == GOLDEN, out + text)
-    check("its name stays in the Allow list: mcp.yaml is untouched", mcp(t).read_bytes() == (GW / "mcp.yaml").read_bytes())
-    check("the model rules are untouched", rules(t) == rules(ROOT))
     edit(t, "triager.internal.yaml", constrained)
-    run(t, "--write")
-    exprs = [e for d in yaml.safe_load_all(caps(t).read_text()) if d and d["metadata"]["name"] == "capabilities-mcp-internal"
-             for e in d["spec"]["traffic"]["authorization"]["policy"]["matchExpressions"]]
-    check("roles render in name order, after the listener's Require",
-          [e.split('"')[1] for e in exprs[1:]] == ["agent-router.reviewer.internal", "agent-router.triager.internal"], str(exprs))
-check("an argument rule binds one audience, target and tool, and folds the value",
-      gen.argument_rule("reviewer", "internal", "flux-operator-mcp", "get_kubernetes_resources", "kind",
-                        ("secret", "secretlist", "secrets")) ==
-      '!("agent-router.reviewer.internal" in jwt.aud && default(mcp.tool.target, "") == "flux-operator-mcp"'
-      ' && default(mcp.tool.name, "") == "get_kubernetes_resources")'
-      ' || !(default(mcp.tool.arguments.kind, "").lowerAscii() in ["secret", "secretlist", "secrets"])')
+    code, out = run(t, "--write")
+    ps = processors(t)
+    check("the guardrail targets the agent-mcp backend", guard(t)["spec"]["targetRefs"] ==
+          [{"group": "agentgateway.dev", "kind": "AgentgatewayBackend", "name": "agent-mcp"}], str(guard(t)["spec"]["targetRefs"]))
+    check("one request refusal per role and constrained tool, roles in name order, then the response mask last",
+          [p["methods"] for p in ps] == [{"tools/call": "Request"}] * 2 + [{"tools/call": "Response"}]
+          and [p["expression"]["condition"].split('"')[1] for p in ps[:2]] == ["agent-router.reviewer.internal", "agent-router.triager.internal"],
+          str(ps))
+    check("a refusal rejects and never transforms; the mask transforms and never rejects",
+          all(set(p["expression"]) == {"condition", "reject"} for p in ps[:2]) and set(ps[2]["expression"]) == {"condition", "transform"})
+    check("the tool's name stays in the Allow list: mcp.yaml's lists are untouched",
+          [d for d in yaml.safe_load_all(mcp(t).read_text()) if d and d["kind"] == "AgentgatewayPolicy"] ==
+          [d for d in yaml.safe_load_all((GW / "mcp.yaml").read_text()) if d and d["kind"] == "AgentgatewayPolicy"])
+    check("the model rules are untouched", rules(t) == rules(ROOT))
+cond, msg = gen.refusal("reviewer", "internal", "flux-operator-mcp", "get_kubernetes_resources", "kind", ("secret", "secretlist", "secrets"))
+check("a refusal binds one audience and one tool under both spellings, and folds the value", cond ==
+      '"agent-router.reviewer.internal" in jwt.aud'
+      ' && mcp.params.name in ["get_kubernetes_resources", "flux-operator-mcp_get_kubernetes_resources"]'
+      ' && has(mcp.params.arguments) && has(mcp.params.arguments.kind)'
+      ' && (type(mcp.params.arguments.kind) != string'
+      ' || mcp.params.arguments.kind.lowerAscii() in ["secret", "secretlist", "secrets"])', cond)
+check("its message names the tool, the argument and the values, with no quote",
+      msg == "get_kubernetes_resources: kind may not be secret, secretlist or secrets" and "'" not in msg and '"' not in msg, msg)
+check("the mask chains every pattern over text blocks only", gen.mask_transform().startswith(
+      'mcp.result.with(r, r.merge({"content": r.content.map(i, i.type == "text" ? i.merge({"text": i.text.regexReplaceAll("')
+      and gen.mask_transform().count(".regexReplaceAll(") == len(gen.GUARDRAIL_MASKS) == 7
+      and gen.mask_transform().endswith('}) : i)}))'), gen.mask_transform())
+import re as _re
+SAMPLES = {"private-key": "-----BEGIN RSA " + "PRIVATE KEY-----\n" + "M" * 64 + "\n-----END RSA PRIVATE KEY-----",
+           "github-app-token": "ghs_" + "a" * 36,
+           "github-pat": "ghp_" + "b" * 36,
+           "jwt": "eyJhbGciOiJSUzI1NiIsImtpZCI6.eyJpc3MiOiJodHRwczovL2lzcw.c2lnbmF0dXJlLXZhbHVl",
+           "aws-access-token": "AKIA" + "IOSFODNN7EXAMPLE", "bearer": "Bearer abcdefghijklmnopqrstuvwxyz012345",
+           "pair": "password=hunter2hunter2"}
+for rule, rx, rep in gen.GUARDRAIL_MASKS:
+    py = rx.replace("[[:space:]]", r"\s").replace("[^[:space:],;&]", r"[^\s,;&]")
+    out = _re.sub(py, rep.replace("$1", r"\1"), SAMPLES[rule])
+    check(f"{rule}: the pattern masks its sample and leaves clean text alone",
+          "[MASKED:" in out and SAMPLES[rule].split()[-1].split("=")[-1][-12:] not in out
+          and _re.sub(py, "X", "kind: Pod, name: flux-system, replicas: 2") == "kind: Pod, name: flux-system, replicas: 2", out)
+    check(f"{rule}: neither the pattern nor its replacement holds a quote or a backslash",
+          not set("'\"\\") & set(rx + rep), rx)
 
 print("drift (design gate 5)")
 with tree() as t:
@@ -361,6 +380,45 @@ for name, change, needle in [
     ("no profiles at all", lambda t: shutil.rmtree(t / gen.PROFILES), "profiles: no profile"),
 ]:
     refused(name, change, needle)
+
+print("conditional targets (A3)")
+
+
+def conditions(root):
+    backend = next(d for d in yaml.safe_load_all(mcp(root).read_text()) if d and d["kind"] == "AgentgatewayBackend")
+    return {t["name"]: t.get("condition") for t in backend["spec"]["mcp"]["targets"]}
+
+
+got = conditions(ROOT)
+check("every target of the committed backend carries a condition", all(got.values()), str(got))
+check("runlore-kb is conditional on the one audience whose profile names it",
+      got["runlore-kb"] == '["agent-router.triager.internal"].exists(a, a in jwt.aud)', str(got["runlore-kb"]))
+check("a target every profile names lists all eight audiences, internal first then public, roles in name order",
+      got["flux-operator-mcp"] == json.dumps([f"agent-router.{r}.{c}" for c in ("internal", "public")
+                                              for r in ("implementer", "reviewer", "tester", "triager")])
+      + ".exists(a, a in jwt.aud)", str(got["flux-operator-mcp"]))
+with tree() as t:
+    edit(t, "triager.internal.yaml", lambda d: d["tools"].pop("runlore-kb"))
+    code, out = run(t, "--write")
+    check("a target no profile names is refused: it would be contacted for no one", code == 1 and "no profile names runlore-kb" in out, out)
+with tree() as t:
+    text = mcp(t).read_text().replace("        condition: '[\"agent-router.triager.internal\"].exists(a, a in jwt.aud)'\n", "")
+    mcp(t).write_text(text)
+    code, out = run(t)
+    check("a condition removed by hand is drift", code == 1 and "differs from its profiles' rendering" in out, out)
+    code, out = run(t, "--write")
+    check("--write puts it back", code == 0 and conditions(t) == got, out)
+
+print("the tools/call rate limit (A4)")
+limits = [d for d in yaml.safe_load_all(caps(ROOT).read_text()) if d and d["metadata"]["name"].startswith("ratelimit-mcp-")]
+check("one rate-limit policy per listener with an MCP route, public first",
+      [d["metadata"]["name"] for d in limits] == ["ratelimit-mcp-public", "ratelimit-mcp-internal"], str([d["metadata"]["name"] for d in limits]))
+check("each targets its listener's MCP route and nothing else",
+      [[t["name"] for t in d["spec"]["targetRefs"]] for d in limits] == [["agentgateway-mcp-public"], ["agentgateway-mcp-internal"]])
+check("60 tools/call a minute, burst 20, per run; no other method is counted",
+      all(d["spec"]["traffic"] == {"rateLimit": {"conditional": [{"condition": 'mcp.methodName == "tools/call"', "policy": {
+          "local": [{"requests": 60, "unit": "Minutes", "burst": 20, "key": "jwt.sub"}]}}]}} for d in limits), str(limits))
+check("the constants are the spec's", gen.TOOL_CALL_LIMIT == {"requests": 60, "unit": "Minutes", "burst": 20, "key": "jwt.sub"})
 
 if FAILURES:
     print(f"\n{len(FAILURES)} failure(s)")

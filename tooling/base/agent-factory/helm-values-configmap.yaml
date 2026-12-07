@@ -15,6 +15,9 @@ data:
     maku:
       agentRunPolicies:
         creators: [system:serviceaccount:agent-system:agent-factory]
+      # The broker is a separate release; the umbrella chart reads this value for dashboard room links.
+      broker:
+        publicURL: https://rooms.${private_domain_name}
       # Used by monitoring only: the broker is a separate release, but its egress-proxy rules render here.
       networkPolicies:
         mode: kubernetes

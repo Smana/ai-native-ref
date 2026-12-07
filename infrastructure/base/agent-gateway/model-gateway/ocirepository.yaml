@@ -11,8 +11,8 @@ spec:
   url: oci://ghcr.io/smana/charts/maku-gateway
   # Flux pulls the digest (it wins over the tag). Move it with maku-factory's pin.
   ref:
-    tag: "0.60.1"  # maku v0.60.1
-    digest: sha256:dde854bc3339fc0d3811f63d8ada32294098d0703447e41f4a83c6ae45ede524
+    tag: "0.60.2"  # maku v0.60.2
+    digest: sha256:51daafcece17685937434446ec7399bd7d715b9acb035fbadc74c7af500c2710
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

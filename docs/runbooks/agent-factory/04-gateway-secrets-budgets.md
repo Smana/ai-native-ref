@@ -416,7 +416,9 @@ a budget or a Flux suspension. It refuses to start beside an active run or pod, 
 before the outage, applies one temporary CiliumNetworkPolicy with an `egressDeny` to Valkey :6379,
 and requires the same real call to answer 200 while the store is unreachable. It then deletes the
 deny policy and requires a third 200, proving the store path recovered. The response body is never
-printed.
+printed. Maku's run-pod admission admits only run-controller pods, so the caller is a temporary
+ServiceAccount in `agents` and a loopback port-forward, not a Sandbox: its short-lived token keeps
+the same verified `system:serviceaccount:agents:...` subject without creating a pod.
 
 Run from this repository's root, on the intended cluster:
 
@@ -427,12 +429,13 @@ AGENT_RATELIMIT_OUTAGE_CONFIRM="$(kubectl config current-context)" \
 
 Expected: `baseline`, `store_outage` and `restored` lines, each `http=200`; record each
 `total_seconds`, especially the wait before admission during the outage. The policy is Valid before
-the outage call. The script's `EXIT`/signal trap deletes the temporary policy and the agent probe;
-there is no Flux state to restore. If the owner forcibly kills the process, remove both explicitly:
+the outage call. The script's `EXIT`/signal trap deletes the temporary policy, port-forward,
+ServiceAccount and token directory; there is no Flux state to restore. If the owner forcibly kills
+the process, remove the cluster objects explicitly:
 
 ```bash
 kubectl delete cnp -n agent-gateway agent-ratelimit-store-outage-probe --ignore-not-found
-kubectl delete -f scripts/ops/k8s/agent-probe.yaml --ignore-not-found
+kubectl delete serviceaccount -n agents agent-ratelimit-outage-probe --ignore-not-found
 ```
 
 Offline, `test-agent-ratelimit-store-outage` runs the success path and a failed outage call against

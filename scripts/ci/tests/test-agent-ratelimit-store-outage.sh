@@ -13,22 +13,33 @@ printf '%s\n' "$*" >>"$FAKE_LOG.commands"
 case "$*" in
   "config current-context") printf '%s\n' gke_test_gcp-0 ;;
   "get agentruns.maku.ogenki.io -n agents -o json"|"get pods -n agents -o json") printf '%s\n' '{"items":[]}' ;;
-  "get sandbox -n agents agent-probe"|"get cnp -n agent-gateway agent-ratelimit-store-outage-probe") exit 1 ;;
+  "get serviceaccount -n agents agent-ratelimit-outage-probe"|"get cnp -n agent-gateway agent-ratelimit-store-outage-probe") exit 1 ;;
+  "create serviceaccount "*) ;;
+  "create token "*) printf '%s\n' fake-token ;;
+  "port-forward "*) exec sleep 60 ;;
   "apply -f -") cat >"$FAKE_LOG.policy" ;;
-  "apply -f "*) ;;
   "wait "*) ;;
-  "exec "*)
+  "delete cnp "*) printf '%s\n' deleted >"$FAKE_LOG.deleted" ;;
+  "delete serviceaccount "*) printf '%s\n' deleted >"$FAKE_LOG.probe_deleted" ;;
+  *) echo "unexpected kubectl invocation: $*" >&2; exit 2 ;;
+esac
+SH
+cat >"$TMP/bin/curl" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"$FAKE_LOG.curl"
+case "$*" in
+  *"/mcp"*) printf '%s\n' 401 ;;
+  *"/v1/chat/completions"*)
     n=0; [ ! -f "$FAKE_LOG.calls" ] || n="$(cat "$FAKE_LOG.calls")"
     n=$((n + 1)); printf '%s\n' "$n" >"$FAKE_LOG.calls"
     if [ "${FAKE_FAIL_CALL:-0}" = "$n" ]; then exit 22; fi
     printf '200 0.%s\n' "$n"
     ;;
-  "delete cnp "*) printf '%s\n' deleted >"$FAKE_LOG.deleted" ;;
-  "delete -f "*) printf '%s\n' deleted >"$FAKE_LOG.probe_deleted" ;;
-  *) echo "unexpected kubectl invocation: $*" >&2; exit 2 ;;
+  *) echo "unexpected curl invocation: $*" >&2; exit 2 ;;
 esac
 SH
-chmod +x "$TMP/bin/kubectl"
+chmod +x "$TMP/bin/kubectl" "$TMP/bin/curl"
 
 mkdir "$TMP/normal"
 : >"$TMP/normal.commands"
@@ -44,6 +55,7 @@ grep -q 'app.kubernetes.io/instance: xplane-agent-ratelimit-valkey' "$TMP/normal
 grep -q 'port: "6379"' "$TMP/normal.policy"
 [ "$(cat "$TMP/normal.deleted")" = deleted ]
 [ "$(cat "$TMP/normal.probe_deleted")" = deleted ]
+! grep -q fake-token "$TMP/normal.curl"
 
 mkdir "$TMP/failure"
 : >"$TMP/failure.commands"
@@ -62,4 +74,4 @@ fi
 grep -q 'AGENT_RATELIMIT_OUTAGE_CONFIRM=gke_test_gcp-0' "$TMP/unconfirmed.out"
 
 bash -n "$SCRIPT"
-echo "PASS: outage, restore, failed-call cleanup and context confirmation"
+echo "PASS: outage, restore, failed-call cleanup, local probe and context confirmation"

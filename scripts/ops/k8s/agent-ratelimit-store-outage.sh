@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Runbook 04 U9: prove agentgateway's global token budget fails open when its Valkey store is unreachable.
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NAMESPACE=agent-gateway
 POLICY=agent-ratelimit-store-outage-probe
-PROBE="$ROOT/scripts/ops/k8s/agent-probe.yaml"
+PROBE=agent-ratelimit-outage-probe
+PORT=18082
 context="$(kubectl config current-context)"
 if [ "${AGENT_RATELIMIT_OUTAGE_CONFIRM:-}" != "$context" ]; then
   echo "set AGENT_RATELIMIT_OUTAGE_CONFIRM=$context to confirm this store-outage drill" >&2
@@ -17,8 +17,8 @@ if [ "$active" != 0 ] || [ "$pods" != 0 ]; then
   echo "refusing the drill beside active runs or pods in agents" >&2
   exit 1
 fi
-if kubectl get sandbox -n agents agent-probe >/dev/null 2>&1; then
-  echo "agent-probe already exists; this drill owns and deletes its own probe" >&2
+if kubectl get serviceaccount -n agents "$PROBE" >/dev/null 2>&1; then
+  echo "$PROBE already exists; this drill owns and deletes its own ServiceAccount" >&2
   exit 1
 fi
 if kubectl get cnp -n "$NAMESPACE" "$POLICY" >/dev/null 2>&1; then
@@ -26,8 +26,11 @@ if kubectl get cnp -n "$NAMESPACE" "$POLICY" >/dev/null 2>&1; then
   exit 1
 fi
 
+TMP="$(mktemp -d)"
+chmod 700 "$TMP"
 probe_created=0
 policy_created=0
+pf_pid=""
 cleanup() {
   rc=$?
   trap - EXIT INT TERM HUP
@@ -36,9 +39,14 @@ cleanup() {
   if [ "$policy_created" = 1 ]; then
     kubectl delete cnp -n "$NAMESPACE" "$POLICY" --ignore-not-found --wait=true --timeout=60s || cleanup_rc=1
   fi
-  if [ "$probe_created" = 1 ]; then
-    kubectl delete -f "$PROBE" --ignore-not-found --wait=true --timeout=120s || cleanup_rc=1
+  if [ -n "$pf_pid" ]; then
+    kill "$pf_pid" 2>/dev/null
+    wait "$pf_pid" 2>/dev/null
   fi
+  if [ "$probe_created" = 1 ]; then
+    kubectl delete serviceaccount -n agents "$PROBE" --ignore-not-found --wait=true --timeout=60s || cleanup_rc=1
+  fi
+  rm -rf "$TMP"
   if kubectl get cnp -n "$NAMESPACE" "$POLICY" >/dev/null 2>&1; then
     echo "cleanup failed: $POLICY still exists" >&2
     cleanup_rc=1
@@ -50,18 +58,29 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
+probe_created=1
+kubectl create serviceaccount "$PROBE" -n agents
+kubectl create token "$PROBE" -n agents --audience=agent-router.implementer.public --duration=15m >"$TMP/token"
+{ printf 'Authorization: Bearer '; cat "$TMP/token"; } >"$TMP/auth"
+kubectl port-forward --address 127.0.0.1 -n "$NAMESPACE" svc/agent-router "$PORT:8080" >"$TMP/port-forward.log" 2>&1 &
+pf_pid=$!
+ready=000
+for _ in $(seq 1 20); do
+  ready="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp" || true)"
+  [ "$ready" != 000 ] && break
+  sleep 1
+done
+[ "$ready" != 000 ] || { echo "agent-router port-forward did not start" >&2; exit 1; }
+
 call() {
   label=$1
-  result="$(kubectl exec -n agents agent-probe -c probe -- sh -c 'curl -sS --max-time 120 -o /dev/null -w "%{http_code} %{time_total}" -H "Authorization: Bearer $(cat /var/run/secrets/probe/public/token)" -H "content-type: application/json" -d "{\"model\":\"agent-default\",\"max_tokens\":8,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with ok\"}]}" http://agent-router.agent-gateway.svc.cluster.local:8080/v1/chat/completions')"
+  result="$(curl -sS --max-time 120 -o /dev/null -w '%{http_code} %{time_total}' -H @"$TMP/auth" -H 'content-type: application/json' -d '{"model":"agent-default","max_tokens":8,"messages":[{"role":"user","content":"Reply with ok"}]}' "http://127.0.0.1:$PORT/v1/chat/completions")"
   code="${result%% *}"
   elapsed="${result#* }"
   printf '%s http=%s total_seconds=%s\n' "$label" "$code" "$elapsed"
   [ "$code" = 200 ]
 }
 
-probe_created=1
-kubectl apply -f "$PROBE"
-kubectl wait -n agents sandbox/agent-probe --for=condition=Ready --timeout=10m
 call baseline
 
 policy_created=1

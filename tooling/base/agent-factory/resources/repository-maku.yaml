@@ -1,0 +1,20 @@
+apiVersion: maku.ogenki.io/v1alpha1
+kind: Repository
+metadata:
+  name: maku
+  namespace: agent-system
+spec:
+  factoryRef: ${cluster_name}
+  repository: Smana/maku
+  maintainers: [Smana]
+  triggerLabel: factory/ready
+  workflow:
+    default: standard
+    stepUp: ask
+    planGate: ask
+  checks: {egress: [golang]}
+  merge:
+    requiredChecks: [check, analyze, harness-test]
+    verifyChecks: [check, analyze, harness-test]
+    leakScanCheck: check
+  # No binding: catalog policies run in shadow, so every merge stays a maintainer's.

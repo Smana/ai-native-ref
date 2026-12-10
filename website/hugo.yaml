@@ -60,7 +60,7 @@ menu:
 params:
   description: "Self-hosted GPU model serving and the Cloud Native Reference GitOps deployment of Maku, shipped as one signed Flux artifact."
   # Held equal to tooling/base/agent-factory/helm-values-configmap.yaml by scripts/ci/check-site-contract.py.
-  makuVersion: v0.61.0
+  makuVersion: v0.61.1
   navbar:
     displayTitle: true
     displayLogo: true

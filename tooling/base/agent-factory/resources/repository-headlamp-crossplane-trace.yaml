@@ -1,0 +1,28 @@
+# The eighth repository, Smana/headlamp-crossplane-trace (public, default branch main): a Headlamp
+# plugin for Crossplane v2 composite resource tracing, built from scratch by Maku (words-only
+# greenfield dogfooding experiment, Maku #922). Its fence names gcp-0.
+apiVersion: maku.ogenki.io/v1alpha1
+kind: Repository
+metadata:
+  name: headlamp-crossplane-trace
+  namespace: agent-system
+spec:
+  factoryRef: ${cluster_name}
+  repository: Smana/headlamp-crossplane-trace
+  maintainers: [Smana]
+  triggerLabel: factory/ready
+  workflow:
+    default: standard
+    stepUp: ask
+    planGate: auto
+  merge:
+    requiredChecks: [ci]
+    verifyChecks: [ci]
+    leakScanCheck: ci
+  # npm ci reaches registry.npmjs.org; mise installs Node from nodejs.org and unofficial-builds.nodejs.org.
+  checks: {egress: [npm, node]}
+  # TypeScript + Storybook builds: 4 CPU and 8 GiB.
+  runtime:
+    size: medium
+  # Browser verification for Storybook stories (Slice 4+): loopback Playwright sidecar.
+  screenshots: {enabled: true, roles: [implementer, tester], maxScreenshots: 10}

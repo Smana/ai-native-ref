@@ -10,8 +10,8 @@ spec:
   url: oci://ghcr.io/smana/charts/agent-factory-crds
   # Flux pulls the digest (it wins over the tag). The tag stays for Renovate and for readers.
   ref:
-    tag: "0.61.0"  # maku v0.61.0
-    digest: sha256:cf90f28f4e697a1b1788799b442ad08fdccb666840f4a7d3ca1f0672bd467c0d
+    tag: "0.61.1"  # maku v0.61.1
+    digest: sha256:d2f9bdb300a9a8989bd7635e54fc02d45ffe162df5275b89ee04e42c9963df8c
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

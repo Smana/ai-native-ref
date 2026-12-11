@@ -26,3 +26,15 @@ spec:
     size: medium
   # Browser verification for Storybook stories (Slice 4+): loopback Playwright sidecar.
   screenshots: {enabled: true, roles: [implementer, tester], maxScreenshots: 10}
+  # Upkeep routines: weekly doc-drift proposals keep README and docs aligned with src/.
+  routines:
+    - name: doc-drift
+      mode: propose
+      cron: "0 8 * * 1"
+      maxCostUSD: 1
+  # Reusable merge policies (shadow until clean decisions accrue).
+  mergePolicies:
+    - name: docs
+      mode: shadow
+      allowedFiles: ['^(README|CONTRIBUTING|SECURITY)\.md$']
+      maxModifiedLines: 100

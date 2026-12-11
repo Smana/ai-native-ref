@@ -37,6 +37,4 @@ spec:
     - name: docs
       mode: shadow
       allowedFiles: ['^(README|CONTRIBUTING|SECURITY)\.md$']
-      maxModifiedLines: 120
-    - name: deps-patch
-      mode: shadow
+      maxModifiedLines: 100

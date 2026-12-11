@@ -425,6 +425,9 @@
       "allowedFiles": [
         "^.+\\.mdx?$"
       ],
+      "narrowedFiles": [
+        "^(README|CONTRIBUTING|SECURITY)\\.md$"
+      ],
       "protectedFiles": [
         "^\\.github/",
         "^\\.policy\\.yml$",

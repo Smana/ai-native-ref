@@ -4,10 +4,11 @@ What the reference install showed on 2026-12-18, read from the broker after the 
 The broker and the factory served Maku v0.64.0 when the evidence was read. The runs themselves ran
 earlier that day: the triager on factory v0.62.0, the headlamp task's last reviewer on v0.63.0.
 Every row was read through the broker's API, its `/mcp` endpoint, the Web UI, or the pull request on
-GitHub, using a maintainer's token. Nothing was started for this record, so it proves only what
-the day's real work exercised.
+GitHub, using a maintainer's token. The morning's rows start nothing: they prove only what the
+day's real work exercised. The afternoon's rows come from tests started for this record, on
+Maku v0.64.0 ([Live tests](#live-tests)).
 
-Results: **PASS** 7, **PARTIAL** 2.
+Results: **PASS** 13, **PARTIAL** 2.
 
 ## Rooms read
 
@@ -31,8 +32,26 @@ Results: **PASS** 7, **PARTIAL** 2.
 | Speak-human MCP answers | — | PARTIAL | `inbox` and `task` answered with a Markdown block annotated for the user, and `task z23je6sc` read "Finished: #111 …, Merged · 8 h 51 min · $4.12" with links. A refusal from the catalogue was not observed. |
 | Reviewer refused by its provider | `z23je6sc` | PARTIAL | Reviewers `5xgj3xdg`, `cduo4lcr` and `55xbpjey` ended `model_unavailable_quota` (Gemini). The fourth, `3266x2ec`, approved, and nothing merged before it. Whether the factory held the task, rather than simply retrying, is not recorded. |
 
+## Live tests {#live-tests}
+
+Started on purpose in the afternoon, on factory and broker v0.64.0, against
+`Smana/headlamp-crossplane-trace`: one umbrella issue and two small README tasks under it.
+
+| Room | Task | Outcome |
+|---|---|---|
+| `bklruuaj`, then `h2tlgebs` | issue #131, Troubleshooting section, pull request #133 | Merged at 18:00:54 UTC by the merger App |
+| `7a5djvsi`, then `hwohzcsn` | issue #134, Compatibility section | Steered while its implementer ran |
+
+| Check | Room | Result | Notes |
+|---|---|---|---|
+| Projects | — | PASS | Issue #132, labelled `factory/project` (the factory's `projects.label`), became project `kpd3nygw` on `/projects`: its members #131 and #134 as GitHub sub-issues, progress, and one item needing the maintainer (#133's approval). The label did not exist in the repository and was created first. |
+| Answering the scoper's question | `bklruuaj`, `7a5djvsi` | PASS | Both tasks paused before any code: "The issue states no acceptance check". `maku answer <task> "<line>"` wrote the answer under a `## Acceptance check` heading in the issue's body and restarted each task in a new room (`h2tlgebs`, `hwohzcsn`). Issue #134's body had an inline `Acceptance check:` line, which the scoper does not read; only the heading counts. |
+| Editable queued notes | `h2tlgebs` | PASS | Two notes queued with `maku post --queue` (refs 8 and 9). Over MCP, `notes edit` on 8 returned `{"ref": 10, "replaced": 8}` and `notes withdraw` on 9 returned `{"withdrawn": 9}`; `notes list` then held only ref 10. The log records `queued_removed` for 8 with `replacedBy: 10`, and for 9. Each note carries the machine-sent label of its client. |
+| `maku approve` | `h2tlgebs` | PASS | `maku approve h2tlgebs` printed pull request #133, its head `8b20d95`, the reviewer's verdict and "checks 5 pass", then asked for confirmation. The maintainer confirmed in a terminal at 18:00:43 UTC; the merger App merged that head 11 seconds later. Without a terminal it approves nothing ("a terminal is required to confirm"). |
+| **Steer now** from an MCP steer link | `hwohzcsn` | PASS | The MCP `steer` tool returned a ten-minute link that opens the room with the composer filled; it warns that steering makes the sender a prompter, who cannot approve the run's push. The maintainer pressed **Steer now** in their browser while implementer `5wdeebme` ran: event 109 is a `message` with `delivery: steering` addressed to that agent. The same press from a headless browser carrying the maintainer's bearer token was refused (`not_permitted`): only a Web UI session steers. |
+
 ## Not covered
 
-`maku approve`, the 80 % spend warning, editable queued notes, **Steer now**, Projects, approval
-reuse and `maku/config`, routine event triggers (no routine binds `on:`), policy demotions, and the
-DeepSeek preset. None of the day's work exercised them.
+The 80 % spend warning, vouched stops, a held provider-refused reviewer, approval reuse and
+`maku/config`, routine event triggers (no routine binds `on:`), policy demotions, the tool-gateway
+guardrails and call rate, and the DeepSeek preset.

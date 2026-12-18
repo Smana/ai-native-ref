@@ -6,7 +6,7 @@ linkTitle: Status
 weight: 60
 description: "Active reference cluster, pinned Maku release, served repositories, switches in use, self-hosted serving posture, and the latest live validation."
 activeCluster: gcp-0
-lastVerified: 2026-12-07
+lastVerified: 2026-12-18
 ---
 
 This page tracks the **reference deployment** on [Cloud Native Reference](https://cnref.ogenki.io/):
@@ -54,12 +54,19 @@ the cluster tools and the guardrails.
 
 ## Latest live validation {#latest-validation}
 
-**Maku v0.60.0 to {{< maku-version >}} have no recorded live check.** Every one of them passes
-`task check`, which renders and validates each manifest against the host, but no results record in
-the runbooks covers them yet. The same holds for the switches they brought: Projects, cluster tools,
-the tool-gateway guardrails and call rate, Gemini reviewers and scoper, and agentgateway 1.8.1.
+**Maku v0.62.0 to {{< maku-version >}}, read on `gcp-0` on 2026-12-18.** The day's real work was
+read back from the broker, its `/mcp` endpoint, the Web UI and GitHub; nothing was started for the
+record, so it covers only what that work exercised:
 
-The last recorded pass is Maku `v0.59.0` and its release candidates, on `aws-0`, 2026-12-02 and
+| Pass | Result | Record |
+|---|---|---|
+| Room page (Now band, run view, rail), cluster tools in a triager run, run skills, approval after a requested revision, a budget stop continued from its saved branch, the recorded merge path and dollar spend, pull request evidence, the direct MCP connection | Pass | [Results](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md) |
+| Speak-human MCP answers; a reviewer refused by its provider | Partial: the user blocks hold, no catalogue refusal was seen; the refused reviewer retried, and whether the task was held is not recorded | [Results](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md) |
+
+Still without a live check: Projects, the tool-gateway guardrails and call rate, approval reuse,
+routine event triggers, editable queued notes, **Steer now**, `maku approve`, and agentgateway 1.8.1.
+
+The last full pass is Maku `v0.59.0` and its release candidates, on `aws-0`, 2026-12-02 and
 2026-12-03:
 
 | Pass | Result | Record |

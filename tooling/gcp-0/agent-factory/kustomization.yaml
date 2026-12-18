@@ -11,6 +11,18 @@ resources:
   - helm-values-skillscan.yaml
 
 patches:
+  # The skill security scan (helm-values-skillscan.yaml), merged before sponsored, which
+  # stays last: it adds config.skillScan.
+  - target:
+      group: helm.toolkit.fluxcd.io
+      kind: HelmRelease
+      name: agent-factory
+    patch: |-
+      - op: add
+        path: /spec/valuesFrom/-
+        value:
+          kind: ConfigMap
+          name: agent-factory-helm-values-skillscan
   # Helm deep-merges valuesFrom in order: this entry adds api.sponsored to base's config.
   - target:
       group: helm.toolkit.fluxcd.io
@@ -23,17 +35,6 @@ patches:
         value:
           kind: ConfigMap
           name: agent-factory-helm-values-sponsored
-  # The skill security scan (helm-values-skillscan.yaml), merged after sponsored: it adds config.skillScan.
-  - target:
-      group: helm.toolkit.fluxcd.io
-      kind: HelmRelease
-      name: agent-factory
-    patch: |-
-      - op: add
-        path: /spec/valuesFrom/-
-        value:
-          kind: ConfigMap
-          name: agent-factory-helm-values-skillscan
   # ZITADEL on gcp-0 is this cluster's own Gateway VIP: Envoy enforces policy on
   # its runtime listener port, so any toPorts fails (ruling AU, as
   # infrastructure/gcp-0/room-broker). `test` pins the index.

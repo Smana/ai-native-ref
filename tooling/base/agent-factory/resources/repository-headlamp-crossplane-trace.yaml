@@ -32,10 +32,6 @@ spec:
       mode: propose
       cron: "0 8 * * 1"
       maxCostUSD: 1
-      # Live test of event triggers (Maku v0.64.0, 2026-12-18), reverted after the session: also fire
-      # when `ci` fails on a default-branch head. A red head a factory merge owns is skipped (monitor_owns).
-      on:
-        - defaultBranchRed: {checks: [ci], consecutive: 1}
   # Live test of policy demotions (Maku v0.62.1, 2026-12-18), reverted after the session: the
   # repository's .github/agent-factory.yaml holds the merge-policy bindings, so a merged relaxation
   # of a live class demotes it to shadow (Repository.status.classes[].demotedHash).

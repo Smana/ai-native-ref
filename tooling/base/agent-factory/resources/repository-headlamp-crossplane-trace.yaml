@@ -36,9 +36,7 @@ spec:
       # when `ci` fails on a default-branch head. A red head a factory merge owns is skipped (monitor_owns).
       on:
         - defaultBranchRed: {checks: [ci], consecutive: 1}
-  # Reusable merge policies (shadow until clean decisions accrue).
-  mergePolicies:
-    - name: docs
-      mode: shadow
-      allowedFiles: ['^(README|CONTRIBUTING|SECURITY)\.md$']
-      maxModifiedLines: 100
+  # Live test of policy demotions (Maku v0.62.1, 2026-12-18), reverted after the session: the
+  # repository's .github/agent-factory.yaml holds the merge-policy bindings, so a merged relaxation
+  # of a live class demotes it to shadow (Repository.status.classes[].demotedHash).
+  classAuthority: repository

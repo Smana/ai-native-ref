@@ -6,7 +6,7 @@ aliases:
   - /docs/platform/ai-platform/serving/
 weight: 20
 description: An OpenAI-compatible vLLM serving platform behind Envoy AI Gateway, declared one model per Crossplane claim — off by default until three independent gates are all released.
-lastVerified: 2026-11-27
+lastVerified: 2026-12-18
 diataxis: explanation
 ---
 
@@ -28,7 +28,7 @@ plain Flux reconciliation both leave the cluster LLM-free.
 | | |
 |---|---|
 | **Engine** | vLLM, one Deployment per model, port 8000 |
-| **Gateway** | Envoy Gateway + Envoy AI Gateway `1.1.0` |
+| **Gateway** | Envoy Gateway + Envoy AI Gateway `1.2.0` |
 | **Routing** | `AIGatewayRoute`, keyed on the `x-ai-eg-model` header |
 | **Prompt routing** | vLLM Semantic Router, as a gRPC `ext_proc` filter — only acts on `model: MoM` |
 | **Autoscaling** | KEDA, three vLLM saturation triggers OR-combined, `min=1` (always warm) |

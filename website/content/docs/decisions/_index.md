@@ -2,12 +2,12 @@
 title: Decisions
 weight: 70
 description: "Architecture decision records for self-hosted model serving and the Cloud Native Reference deployment (0003–0057)."
-lastVerified: 2026-11-27
+lastVerified: 2026-12-18
 ---
 
 This section holds the **7 architecture decision records** that govern self-hosted GPU model serving and this repository's host integration with [Cloud Native Reference](https://cnref.ogenki.io/docs/decisions/).
 
-The **15 Maku product ADRs** (`0041`–`0045`, `0048`–`0049`, `0051`, `0053`, `0056`, `0058`–`0062`) moved to [maku.ogenki.io/docs/decisions/](https://maku.build/docs/decisions/) keeping their original numbers (next Maku ADR: **0063**). Host infrastructure decisions (Flux, Cilium, OpenBao, cloud IAM) stay on [cnref.ogenki.io](https://cnref.ogenki.io/docs/decisions/).
+The **Maku product ADRs**, `0041` onwards except the ones below, live on [maku.build](https://maku.build/docs/decisions/) under their original numbers. Host infrastructure decisions (Flux, Cilium, OpenBao, cloud IAM) stay on [cnref.ogenki.io](https://cnref.ogenki.io/docs/decisions/).
 
 ## Serving and host-deployment records
 

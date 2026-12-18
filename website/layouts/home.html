@@ -34,7 +34,7 @@
           </div>
           <div class="anr-diagram-stage">
             <img src="{{ "images/diagrams/ai-platform-1.svg" | relURL }}"
-                 alt="The AI Platform in one view: on the serving side, developers and coding clients reach ai-gateway over the tailnet to vLLM models on L4 GPUs scaled by KEDA; on the agents side, Maku runs sandboxed gVisor agents through model-gateway and rooms on maku-broker. Both halves export telemetry to the Victoria stack and Grafana."
+                 alt="The AI Platform in one view: developers and coding clients reach ai-gateway over the tailnet to vLLM models on L4 GPUs scaled by KEDA; Maku runs OpenCode agents in gVisor sandboxes that call frontier models and cluster tools through the agent gateways, watched in rooms on maku-broker. Both halves report to the Victoria stack and Grafana."
                  data-zoomable />
           </div>
           <figcaption>Serving (<code>ai-gateway</code> + <code>llm-platform</code>) and Maku (<code>agent-platform</code>) sharing one Cloud Native Reference observability stack.</figcaption>
@@ -69,7 +69,7 @@
               <h3>Self-hosted GPU Model Serving</h3>
             </div>
             <p>
-              Open-weights <strong>vLLM</strong> deployments on single-GPU L4 spot nodes (Karpenter), backed by POSIX weights storage (Amazon S3 Files or GCS FUSE), KEDA saturation autoscaling, and <strong>Envoy AI Gateway 1.1</strong> with vLLM Semantic Router (<code>model: MoM</code>).
+              Open-weights <strong>vLLM</strong> deployments on single-GPU L4 spot nodes (Karpenter), backed by POSIX weights storage (Amazon S3 Files or GCS FUSE), KEDA saturation autoscaling, and <strong>Envoy AI Gateway 1.2</strong> with vLLM Semantic Router (<code>model: MoM</code>).
             </p>
             <ul class="anr-pillar-list">
               <li>One Crossplane <code>InferenceService</code> claim per model</li>
@@ -117,7 +117,7 @@
             <tbody>
               <tr>
                 <th scope="row"><code>ai-gateway</code></th>
-                <td>Envoy Gateway + Envoy AI Gateway <code>1.1.0</code>, <code>tier-frontier</code> routes, access logs, and <code>gen_ai</code> metrics</td>
+                <td>Envoy Gateway + Envoy AI Gateway <code>1.2.0</code>, <code>tier-frontier</code> routes, access logs, and <code>gen_ai</code> metrics</td>
                 <td>Active, CPU-only</td>
                 <td><a href="{{ "docs/serving/ai-gateway/" | relURL }}">AI Gateway →</a></td>
               </tr>
@@ -129,7 +129,7 @@
               </tr>
               <tr>
                 <th scope="row"><code>agent-platform</code></th>
-                <td>Maku {{ site.Params.makuVersion }} (<code>maku-broker</code>, <code>maku-factory</code>, <code>maku-slack</code>), gVisor, <code>agentgateway</code>, merge policies, alerts</td>
+                <td>Maku {{ site.Params.makuVersion }} (<code>maku-broker</code>, <code>maku-factory</code>, <code>maku-slack</code>), gVisor, model and tool gateways on <code>agentgateway</code>, merge policies, alerts</td>
                 <td>Active on <code>gcp-0</code>, standby on <code>aws-0</code></td>
                 <td><a href="{{ "docs/maku-deployment/" | relURL }}">Maku on CNR →</a></td>
               </tr>
@@ -231,7 +231,7 @@ spec:
           <article class="anr-eco-card">
             <span class="anr-eco-domain">maku.build</span>
             <h3>Maku</h3>
-            <p>The standalone open-source software factory for any Kubernetes cluster: 15-minute laptop quickstart, 12-chapter User Guide, interactive Room Replay, and Tier-1 Pilot.</p>
+            <p>The standalone open-source software factory for any Kubernetes cluster: a 15-minute laptop quickstart, the core workflow handbook, install and operations guides, and a Tier-1 Pilot.</p>
             <a href="https://maku.build/">Visit Maku ↗&#xFE0E;</a>
           </article>
         </div>

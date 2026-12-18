@@ -4,41 +4,80 @@ aliases:
   - /docs/platform/ai-platform/status/
 linkTitle: Status
 weight: 60
-description: "Active reference cluster, pinned Maku release, self-hosted serving posture, and live validation runbooks."
+description: "Active reference cluster, pinned Maku release, served repositories, switches in use, self-hosted serving posture, and the latest live validation."
 activeCluster: gcp-0
 lastVerified: 2026-12-07
 ---
 
-This page tracks the **reference deployment** on [Cloud Native Reference](https://cnref.ogenki.io/): which cluster currently owns intake, which Maku release is pinned on `main`, where self-hosted GPU serving stands, and where live validation logs live.
+This page tracks the **reference deployment** on [Cloud Native Reference](https://cnref.ogenki.io/):
+which cluster owns intake, which Maku release `main` pins, what is switched on, where self-hosted GPU
+serving stands, and what was last checked on a live cluster.
 
-For **Maku product maturity, proven capabilities, and the v5 roadmap**, see [Maku › Status and roadmap]({{< maku "status/" >}}).
+For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]({{< maku "status/" >}}).
 
 <span id="clusters"></span><span id="rebuild"></span><span id="roadmap"></span><span id="v2-roadmap"></span><span id="experimental"></span>
 
 ## Current deployment {#deployment}
 
-- **Active:** `gcp-0` (pinned in `.github/agent-factory.yaml`; `aws-0` stays ready to swap via [Day-2 operations]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}})).
-- **Pinned Maku release on `main`:** Maku {{< maku-version >}} since ai-native-ref `v4.1.25` ([#714](https://github.com/Smana/ai-native-ref/pull/714)); the current tag is `v4.1.26` (`tooling/base/agent-factory/helm-values-configmap.yaml`).
-- **Default harness:** OpenCode since 2026-11-27 (OpenHands via `harness:openhands` or automatic fallback on Gemini/Vertex aliases).
-- **Served repositories:** `Smana/cloud-native-ref`, `Smana/ai-native-ref` (with loopback `maku-browser` screenshots), `Smana/runlore-kb`, `Smana/runlore`, `Smana/image-gallery` (with loopback Postgres), and `Smana/maku-agent-ready-demo` (`npm`, `node` and `maven` egress, `runtime.size: medium`; [#710](https://github.com/Smana/ai-native-ref/pull/710)).
-- **Public model providers:** Z.ai (`agent-default`), Moonshot Kimi, Mistral, and keyless Vertex AI Gemini (`gemini-standard`, `gemini-light` on both `aws-0` via EKS Pod Identity + AWS→GCP Workload Identity Federation and `gcp-0` via GKE Workload Identity).
-- **Live unattended merge policies:** `docs-links` on `Smana/cloud-native-ref` only; all other policies run in `shadow`.
-- **Upkeep routines:** the chart's seven starter `Routine` objects (`routines.uiWrite: false`); `dead-links` (`draft`) and `doc-drift` (`propose`) bound on `Smana/ai-native-ref`, and `kb-gaps` (`pr`, weekly) on `Smana/runlore-kb` ([#715](https://github.com/Smana/ai-native-ref/pull/715)).
-- **Slack:** the Slack v5 App on the Events API (`transport: events`, the broker verifies signatures).
-- **Repository lessons:** on (`learning.enabled: true` in the broker config).
+| Item | State |
+|---|---|
+| **Active cluster** | `gcp-0`, pinned in `.github/agent-factory.yaml`; `aws-0` is ready to take over ([switch the active cluster]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}})) |
+| **Pinned Maku release** | Maku {{< maku-version >}}, at ai-native-ref tag `v4.1.46` |
+| **Default harness** | OpenCode; OpenHands for a task labelled `harness:openhands` and for every run on a Gemini alias |
+| **Default model** | `agent-default`: Z.ai GLM-5.4 on public data, Claude Opus 5.5 on internal data |
+| **Reviewers and scoper** | `gemini-standard` (Gemini 4 Neon) on public data, in every workflow, on both clusters |
+| **Model providers** | Public: Z.ai, Moonshot Kimi, Mistral, Vertex AI Gemini (keyless on both clouds). Internal: the Anthropic API |
+| **Live merge policies** | `docs-links` on `Smana/cloud-native-ref`; every other binding runs in `shadow` |
+| **Projects** | On: issues labelled `factory/project`, polled every 60 s |
+| **Cluster tools** | On for triager runs on internal data: 31 read-only Flux, VictoriaMetrics and VictoriaLogs tools |
+| **Tool-gateway guardrails** | On: Secret reads refused, secret-shaped output masked, 60 tool calls a minute per run |
+| **Traces** | The factory, the broker's MCP servers, both agent gateways and the runs export through `agent-traces-collector` |
+| **Slack** | The Slack App on the Events API; the broker verifies every signature |
+| **Repository lessons** | On |
+| **Upkeep routines** | The chart's seven starter routines are installed; the bound ones are listed below |
+
+[Model and tool gateways]({{< relref "/docs/maku-deployment/gateways.md" >}}) explains the models,
+the cluster tools and the guardrails.
+
+### Served repositories {#repositories}
+
+| Repository | Check egress and runtime | Routines and extras |
+|---|---|---|
+| `Smana/cloud-native-ref` | `pypi` | `docs-links` merges unattended; daily dead-links intake through the older `spec.schedules` |
+| `Smana/ai-native-ref` | `golang`, `pypi` | Browser screenshots; `dead-links` (`draft`, daily) and `doc-drift` (`propose`, weekly) |
+| `Smana/runlore` | GitHub only | — |
+| `Smana/runlore-kb` | GitHub only | `kb-gaps` (`pr`, weekly) |
+| `Smana/image-gallery` | `golang`; a loopback Postgres sidecar | — |
+| `Smana/maku-agent-ready-demo` | `npm`, `node`, `maven`; `medium` runtime | — |
+| `Smana/maku` | `golang` | — |
+| `Smana/headlamp-crossplane-trace` | `npm`, `node`; `medium` runtime | Browser screenshots; `doc-drift` (`propose`, weekly) |
 
 ## Latest live validation {#latest-validation}
 
-Maku `v0.59.0-rc.1` to `rc.3` and `v0.59.0` on `aws-0`, 2026-12-02 and 2026-12-03:
+**Maku v0.60.0 to {{< maku-version >}} have no recorded live check.** Every one of them passes
+`task check`, which renders and validates each manifest against the host, but no results record in
+the runbooks covers them yet. The same holds for the switches they brought: Projects, cluster tools,
+the tool-gateway guardrails and call rate, Gemini reviewers and scoper, and agentgateway 1.8.1.
+
+The last recorded pass is Maku `v0.59.0` and its release candidates, on `aws-0`, 2026-12-02 and
+2026-12-03:
 
 | Pass | Result | Record |
 |---|---|---|
-| Release candidates: zero skew, Learning slices 1–2, H1 audit, routine ceilings, Default Spec slices, `report`/`plan-first`/`factory/review`, `plan`-mode coordination, Slack Events API, Web UI navigation and performance | Pass; one live plan omitted an issue's class | [Results (2026-12-02)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-02.md) |
-| Residuals: auto-rebase, needs list, return brief, `maku why`, New task picker, bindings editor, signed Slack filing, room-page push approval | Pass; backtest defect [maku#876](https://github.com/Smana/maku/issues/876) | [Residuals](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-02-residuals.md) |
-| Slack push approval from the signed card, after [maku#881](https://github.com/Smana/maku/pull/881) | Pass: the signed decision was approved and the run opened [#719](https://github.com/Smana/ai-native-ref/pull/719) | [maku#889](https://github.com/Smana/maku/pull/889) |
-| Self-improving SRE loop, gap leg, and the `kb-gaps` routine's first run | Partial: the entry was merged and recalled (0.90), but verify rejected the recall ([runlore#643](https://github.com/Smana/runlore/issues/643)); the revised head got no merge decision ([maku#887](https://github.com/Smana/maku/issues/887)) | [Gap leg](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-gap.md) |
-| Self-improving SRE loop, remediation leg | Partial: alert to merged agent fix and recovery; RunLore verification is not wired ([maku#886](https://github.com/Smana/maku/issues/886)) | [Remediation leg](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-remediation.md) |
-| `runtime.size` and the `maven`/`node` profiles on `Smana/maku-agent-ready-demo` | `runtime.size` and `node` pass; the Java install was blocked, fixed by [maku#884](https://github.com/Smana/maku/pull/884) (after `v0.59.0`) | [Side drill](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-gap.md#side-drill-runtimesize-and-the-mavennode-profiles) |
+| Release candidates: Learning, H1 audit, routine ceilings, Default Spec slices, `report`, `plan-first` and `factory/review`, plan-mode coordination, Slack Events API, Web UI | Pass; one live plan omitted an issue's class | [Results](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-02.md) |
+| Residuals: auto-rebase, needs list, return brief, `maku why`, New task picker, bindings editor, signed Slack filing and push approval | Pass; a backtest defect, since fixed | [Residuals](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-02-residuals.md) |
+| Self-improving SRE loop, gap leg, and the `kb-gaps` routine's first run | Partial: the entry merged and was recalled, but verification rejected the recall | [Gap leg](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-gap.md) |
+| Self-improving SRE loop, remediation leg | Partial: alert to merged agent fix and recovery; RunLore verification is not wired | [Remediation leg](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-remediation.md) |
+| `runtime.size` and the `maven` and `node` profiles | `runtime.size` and `node` pass; the Java install was blocked, fixed in a later Maku release | [Side drill](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-gap.md#side-drill-runtimesize-and-the-mavennode-profiles) |
+
+## Known limitations {#limitations}
+
+- OpenCode cannot call Vertex AI through the gateway, so every Gemini run uses OpenHands (tracked in
+  [maku#798](https://github.com/Smana/maku/issues/798)).
+- RunLore's verification never starts on a merged agent fix (tracked in
+  [maku#886](https://github.com/Smana/maku/issues/886)).
+- RunLore's verify step rejects a correct recall when the cause is a paused Crossplane object or a
+  suspended Flux object (tracked in [runlore#643](https://github.com/Smana/runlore/issues/643)).
 
 ## Self-hosted serving status {#serving-roadmap}
 
@@ -46,18 +85,26 @@ Maku `v0.59.0-rc.1` to `rc.3` and `v0.59.0` on `aws-0`, 2026-12-02 and 2026-12-0
 |---|---|---|
 | `ai-gateway` (Envoy AI Gateway + `tier-frontier`) | Active (`spec.suspend: false`), CPU-only | [AI Gateway]({{< relref "/docs/serving/ai-gateway.md" >}}) |
 | `llm-platform` (vLLM on L4 spot GPUs, KEDA, Semantic Router) | Built and verified; ships suspended (`spec.suspend: true`) to avoid the 4-GPU always-warm cost floor | [Model serving]({{< relref "/docs/serving/_index.md" >}}), [Autoscaling & GPUs]({{< relref "/docs/serving/autoscaling-and-gpu.md" >}}) |
-| Known serving gaps | `xplane-llamaguard3-1b` has no Semantic Router rule; 3 of 4 claims still use hand-written routes; Inference Extension endpoint picker is off (mutually exclusive with LoRA canaries); Semantic Router decisions are not yet exported as VictoriaMetrics series; Claude Code (`/v1/messages`) and Codex (`/v1/responses`) are not served by `ai-gateway` | [Serving known gaps]({{< relref "/docs/serving/_index.md#known-gaps" >}}) |
+| Known serving gaps | `xplane-llamaguard3-1b` has no Semantic Router rule; 3 of 4 claims still use hand-written routes; the Inference Extension endpoint picker is off (mutually exclusive with LoRA canaries); Semantic Router decisions are not exported as metrics; `ai-gateway` serves neither Claude Code (`/v1/messages`) nor Codex (`/v1/responses`) | [Serving known gaps]({{< relref "/docs/serving/_index.md#known-gaps" >}}) |
 | Serving next steps | Native GPU time-slicing (`--gpu-memory-utilization`) and `kvcached` once GPU sharing is justified | [Autoscaling & GPUs]({{< relref "/docs/serving/autoscaling-and-gpu.md#gpu-sharing" >}}) |
 
 ## Live validation runbooks {#runbooks}
 
-Every capability marked "Proven live" on [Maku › Status]({{< maku "status/" >}}) cites runbooks and session logs in this repository:
+Every capability Maku's [status page]({{< maku "status/" >}}) marks as proven live cites a runbook or
+a results record in this repository. The [runbook index](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/README.md)
+lists them all; the ones most often reused:
 
-- [Runbook index](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/README.md)
-- [04 · Gateway secrets, budgets, and cost cross-check](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/04-gateway-secrets-budgets.md)
-- [07 · End-to-end issue-to-PR run](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/07-end-to-end.md) · [10 · Spot disruption recovery](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/10-disruption.md)
-- [12 · Live auto-merge & revert breaker drill](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/12-live-auto-merge-drill.md) · [Results (2026-10-30)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-10-30.md)
-- [19 · Coding agents](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/19-factory-from-your-agent.md) · [20 · RunLore agent-to-agent](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/20-runlore-agent-to-agent.md) · [22 · Slack](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/22-slack.md)
-- [28 · v4 validation](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/28-v4-aws-validation.md) · [Results (2026-11-16)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-11-16.md)
-- [Harness paired trial results (2026-11-26)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-harness-paired-trial-2026-11-26.md) · [30 · Gemini on Vertex](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-gemini-2026-11-27.md) · [31 · GitHub egress install window](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-github-egress-drill-2026-11-27.md) · [34 · AWS→GCP Vertex & aws-0 results (2026-12-01)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-01.md)
-- [Maku v0.59.0 results (2026-12-02)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-02.md) · [Residuals (2026-12-02)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-02-residuals.md) · [SRE loop gap leg (2026-12-03)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-gap.md) · [SRE loop remediation leg (2026-12-03)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-remediation.md)
+| Area | Runbook | Latest record |
+|---|---|---|
+| Gateway secrets, budgets and cost cross-check | [04](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/04-gateway-secrets-budgets.md) | — |
+| Tool gateway and MCP live checks | [06](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/06-mcp.md) | — |
+| End-to-end issue to pull request | [07](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/07-end-to-end.md) | — |
+| v4 validation on AWS | [28](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/28-v4-aws-validation.md) | [2026-11-16](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-11-16.md) |
+| Spot disruption recovery | [10](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/10-disruption.md) | — |
+| Live auto-merge and revert breaker | [12](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/12-live-auto-merge-drill.md) | [2026-10-30](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-10-30.md) |
+| Coding agents, RunLore, Slack | [19](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/19-factory-from-your-agent.md), [20](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/20-runlore-agent-to-agent.md), [22](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/22-slack.md) | [v0.59.0, 2026-12-02](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-02.md) |
+| Harness comparison | — | [Paired trial, 2026-11-26](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-harness-paired-trial-2026-11-26.md) |
+| Gemini on Vertex AI | [30](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/30-gemini-live-comparison.md), [34](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/34-aws-0-vertex-federation.md) | [gcp-0, 2026-11-27](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-gemini-2026-11-27.md), [aws-0, 2026-12-01](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-01.md) |
+| GitHub install window | [31](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/31-github-egress-drill.md) | [2026-11-27](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-github-egress-drill-2026-11-27.md) |
+| Browser verification | [33](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/33-browser-verification.md) | — |
+| Self-improving SRE loop | — | [Gap leg](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-gap.md), [remediation leg](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-aws-0-2026-12-03-sre-loop-remediation.md), 2026-12-03 |

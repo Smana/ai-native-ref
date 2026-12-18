@@ -2,49 +2,49 @@
 # to https://maku.build/. Processed post-Hugo by scripts/ci/build-redirects.py
 # so stub pages stay out of the sidebar, FlexSearch index, and sitemap.xml.
 
-# User guide & developer quickstart
+# Core workflow handbook & developer quickstart
 - from: /docs/use/
-  to: https://maku.build/docs/guide/
+  to: https://maku.build/docs/use/workflow/
 - from: /docs/platform/ai-platform/agents/use/
-  to: https://maku.build/docs/guide/
+  to: https://maku.build/docs/use/workflow/
 - from: /docs/use/developer-quickstart/
-  to: https://maku.build/docs/guide/developer-quickstart/
+  to: https://maku.build/docs/get-started/developer-quickstart/
 - from: /docs/use/guide/
-  to: https://maku.build/docs/guide/
+  to: https://maku.build/docs/use/workflow/
 - from: /docs/platform/ai-platform/agents/use/user-guide/
-  to: https://maku.build/docs/guide/
+  to: https://maku.build/docs/use/workflow/
 - from: /docs/use/guide/meet-the-factory/
-  to: https://maku.build/docs/guide/meet-the-factory/
+  to: https://maku.build/docs/use/workflow/meet-the-factory/
 - from: /docs/use/guide/before-your-first-task/
-  to: https://maku.build/docs/guide/before-your-first-task/
+  to: https://maku.build/docs/use/workflow/before-your-first-task/
 - from: /docs/use/guide/your-first-task/
-  to: https://maku.build/docs/guide/your-first-task/
+  to: https://maku.build/docs/use/workflow/your-first-task/
 - from: /docs/use/guide/writing-a-good-task/
-  to: https://maku.build/docs/guide/writing-a-good-task/
+  to: https://maku.build/docs/use/workflow/writing-a-good-task/
 - from: /docs/use/guide/following-and-steering/
-  to: https://maku.build/docs/guide/following-and-steering/
+  to: https://maku.build/docs/use/workflow/following-and-steering/
 - from: /docs/use/guide/when-the-factory-needs-you/
-  to: https://maku.build/docs/guide/when-the-factory-needs-you/
+  to: https://maku.build/docs/use/workflow/when-the-factory-needs-you/
 - from: /docs/use/guide/merging/
-  to: https://maku.build/docs/guide/merging/
+  to: https://maku.build/docs/use/workflow/merging/
 - from: /docs/use/guide/terminal-and-coding-agent/
-  to: https://maku.build/docs/guide/terminal-and-coding-agent/
+  to: https://maku.build/docs/use/interfaces/coding-agents/
 - from: /docs/use/guide/multi-repository/
-  to: https://maku.build/docs/guide/multi-repository/
+  to: https://maku.build/docs/use/repositories/multi-repository/
 - from: /docs/use/guide/when-things-go-wrong/
-  to: https://maku.build/docs/guide/when-things-go-wrong/
+  to: https://maku.build/docs/use/workflow/when-things-go-wrong/
 - from: /docs/use/guide/merge-policies/
-  to: https://maku.build/docs/guide/merge-policies/
+  to: https://maku.build/docs/use/automation/merge-policies/
 - from: /docs/use/guide/upkeep-routines/
-  to: https://maku.build/docs/guide/upkeep-routines/
+  to: https://maku.build/docs/use/automation/upkeep-routines/
 - from: /docs/use/guide/cheat-sheet/
-  to: https://maku.build/docs/guide/cheat-sheet/
+  to: https://maku.build/docs/use/cheat-sheet/
 - from: /docs/use/slack/
-  to: https://maku.build/docs/use/slack/
+  to: https://maku.build/docs/use/interfaces/slack/
 - from: /docs/platform/ai-platform/agents/use/slack/
-  to: https://maku.build/docs/use/slack/
+  to: https://maku.build/docs/use/interfaces/slack/
 - from: /docs/use/make-your-repository-ready/
-  to: https://maku.build/docs/use/make-a-repository-ready/
+  to: https://maku.build/docs/use/repositories/make-a-repository-ready/
 
 # How it works (Maku concepts)
 - from: /docs/how-it-works/
@@ -58,17 +58,17 @@
 - from: /docs/how-it-works/roles/
   to: https://maku.build/docs/concepts/roles/
 - from: /docs/how-it-works/merge-gate/
-  to: https://maku.build/docs/use/merge-policies/
+  to: https://maku.build/docs/use/automation/merge-policies/
 - from: /docs/platform/ai-platform/agents/how-it-works/agents-and-merge-gate/
-  to: https://maku.build/docs/use/merge-policies/
+  to: https://maku.build/docs/use/automation/merge-policies/
 - from: /docs/how-it-works/factory/
   to: https://maku.build/docs/concepts/factory/
 - from: /docs/platform/ai-platform/agents/how-it-works/factory/
   to: https://maku.build/docs/concepts/factory/
 - from: /docs/how-it-works/rooms/
-  to: https://maku.build/docs/use/web-ui/
+  to: https://maku.build/docs/use/interfaces/web-ui/
 - from: /docs/platform/ai-platform/agents/how-it-works/rooms/
-  to: https://maku.build/docs/use/web-ui/
+  to: https://maku.build/docs/use/interfaces/web-ui/
 - from: /docs/how-it-works/runtime/
   to: https://maku.build/docs/concepts/architecture/
 - from: /docs/platform/ai-platform/agents/how-it-works/runtime/
@@ -102,21 +102,21 @@
 - from: /docs/platform/ai-platform/agents/tune/harness/
   to: https://maku.build/docs/operate/factory/
 - from: /docs/operate/auto-merge-safety/
-  to: https://maku.build/docs/use/merge-policies/
+  to: https://maku.build/docs/use/automation/merge-policies/
 
 # Reference (moved Maku reference pages)
 - from: /docs/reference/harness/
-  to: https://maku.build/docs/concepts/opencode-harness/
+  to: https://maku.build/docs/use/repositories/opencode-harness/
 - from: /docs/platform/ai-platform/agents/tune/harness-reference/
-  to: https://maku.build/docs/concepts/opencode-harness/
+  to: https://maku.build/docs/use/repositories/opencode-harness/
 - from: /docs/reference/factory-configuration/
   to: https://maku.build/docs/reference/config/
 - from: /docs/reference/commands/
-  to: https://maku.build/docs/use/cli/
+  to: https://maku.build/docs/reference/cli/
 - from: /docs/reference/planner/
   to: https://maku.build/docs/concepts/factory/
 - from: /docs/reference/gate-reasons/
-  to: https://maku.build/docs/use/merge-policies/
+  to: https://maku.build/docs/reference/merge-policies/
 
 # 15 migrated Maku product ADRs (0041-0062)
 - from: /docs/decisions/0041-agent-sandbox-gvisor-al2023/

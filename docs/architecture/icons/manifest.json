@@ -15,6 +15,11 @@
       "bytes": 3638,
       "label": "Claude"
     },
+    "gemini": {
+      "file": "gemini.png",
+      "bytes": 3048,
+      "label": "Gemini"
+    },
     "gvisor": {
       "file": "gvisor.png",
       "bytes": 3419,

@@ -178,7 +178,10 @@ data:
           #     maxCostUSD: <in (0, dailyUSD]>
           #     onBehalfOf:
           #       slack: {"<team id>/<user id>": <maintainer login>}
-        poll: {issues: 60s, tasks: 30s, meter: 30s}
+        # Projects (Maku v0.62.0): mirror umbrella issues carrying this label into Project objects.
+        projects:
+          label: factory/project
+        poll: {issues: 60s, tasks: 30s, meter: 30s, projects: 60s}
         # The model gateway's token series under agentgateway's own names, keyed by verified run subject.
         meter:
           url: http://vmsingle-victoria-metrics-k8s-stack.observability.svc:8428

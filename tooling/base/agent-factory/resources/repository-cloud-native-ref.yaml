@@ -103,3 +103,11 @@ spec:
       mode: shadow
       allowedFiles: ['^(apps|flux|infrastructure|observability|security|tooling)/.+\.ya?ml$']
       protectedFiles: *host-gate-paths
+  # Live test of the `on: runlore` trigger (Maku v0.64.0, 2026-12-18), reverted after the session: a
+  # propose-only binding with no cron, fired only by a matching RunLore finding.
+  routines:
+    - name: doc-drift
+      mode: propose
+      maxCostUSD: 1
+      on:
+        - runlore: {alerts: ['^AgentFleetTokenSpendHigh$', '^AgentCacheReadZero$'], minConfidence: 0.4}

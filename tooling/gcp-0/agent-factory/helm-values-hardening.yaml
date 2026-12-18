@@ -1,0 +1,39 @@
+# Live test of untrusted-input hardening H2-H5 (Maku hardening concepts page), on gcp-0 only and for
+# one repository, Smana/headlamp-crossplane-trace: every other repository stays at base's mode audit.
+# Reverted after the session. Merged after agent-factory-helm-values: Helm deep-merges, so these keys
+# land beside base's config.hardening.mode audit and the sponsored ConfigMap's api keys.
+#
+# - H2: the applier publishes pr, comment, labels and issue as the agents App, its token minted from
+#   the role table's publisher row (publisher.minter, beside base's runTokens.perRun).
+# - H3: push is enforced too, so the factory needs its git cache (MAKU_GIT_CACHE) and github.com
+#   (kustomization.yaml's CNP patch); the broker serves output_push to this repository alone
+#   (infrastructure/gcp-0/room-broker/config.yaml, roomTools.pushRepositories).
+# - H4: mode enforce needs all five types and the broker as system:broker, reviewed by the apiserver
+#   (systemIssuerMode tokenreview: the chart binds system:auth-delegator); the broker's projected
+#   token for audience agent-factory is mounted by the room-broker HelmRelease patch.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  # As agent-factory-helm-values: a change upgrades the release at once.
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
+  name: agent-factory-helm-values-hardening
+  namespace: agent-system
+data:
+  values.yaml: |
+    maku-factory:
+      hardening:
+        gitCache:
+          sizeLimit: 2Gi
+      config:
+        api:
+          systemIssuerMode: tokenreview
+          systemPrincipals:
+            system:serviceaccount:agent-system:room-broker: system:broker
+        hardening:
+          publisher:
+            minter: true
+          repositories:
+            Smana/headlamp-crossplane-trace:
+              mode: enforce
+              enforceOutputs: [pr, comment, labels, issue, push]

@@ -19,10 +19,6 @@ spec:
     requiredChecks: [ci]
     verifyChecks: [ci]
     leakScanCheck: ci
-    # Live test (Maku v0.63.0): carry a maintainer's approval to a small same-files descendant
-    # head, and post maku/config on pull requests that change a factory file.
-    approvalReuse: {sameFiles: true, maxLines: 40, maxPushes: 2}
-    configCheck: advisory
   # npm ci reaches registry.npmjs.org; mise installs Node from nodejs.org and unofficial-builds.nodejs.org.
   checks: {egress: [npm, node]}
   # TypeScript + Storybook builds: 4 CPU and 8 GiB.

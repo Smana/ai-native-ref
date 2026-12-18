@@ -279,7 +279,9 @@ def assemble(cfg, objs, defaults=True):
             entry["merge"] = merge_settings(m.get("mergeDefaults"), r["spec"].get("merge"))
             bindings = list(r["spec"].get("mergePolicies") or [])
             bound = {b["name"] for b in bindings}
-            bindings += [{"name": name, "mode": "shadow"} for name in catalog_names if name not in bound]
+            # A repository cut over to classAuthority: repository binds in its own file: no central class.
+            if r["spec"].get("classAuthority") != "repository":
+                bindings += [{"name": name, "mode": "shadow"} for name in catalog_names if name not in bound]
             entry["classes"] = {b["name"]: resolve(classes.get(b["name"]), b, entry["merge"], m.get("mergeGuardrails"), b["name"], defaults)
                                 for b in bindings if b["name"] in classes}
         listed.append(entry)

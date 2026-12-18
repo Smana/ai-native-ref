@@ -128,7 +128,7 @@ after:   connecting with password=[MASKED:pair] to db
 ```
 
 The role profiles live in `infrastructure/base/agent-gateway/profiles/`, one per role and data class.
-`scripts/ci/gen-capabilities.py --write` turns them into the gateway's policies, and `task check`
+`scripts/ci/gen-capabilities.py`, run with `--write`, turns them into the gateway's policies, and `task check`
 fails on a policy edited by hand.
 
 ## What both gateways report {#telemetry}

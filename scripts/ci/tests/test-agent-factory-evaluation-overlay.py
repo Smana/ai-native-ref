@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # requires: python3 kustomize
 """The workflow comparison is opt-in; no shipped cloud carries its evaluation overlay. gcp-0's harness trial
-(evaluation.treatmentHarness, held by test-agent-harness-trial-off.py) is not a workflow comparison."""
+(evaluation.treatmentHarness, held by test-agent-harness-trial-off.py) and a model trial
+(evaluation.treatmentModel) are not workflow comparisons."""
 import pathlib
 import re
 import subprocess
@@ -28,7 +29,8 @@ def factory(path):
 
 no_overlay = all(
     "treatment" not in (factory(p).get("evaluation") or {})
-    and ("evaluation" not in factory(p) or "treatmentHarness" in factory(p)["evaluation"])
+    and ("evaluation" not in factory(p)
+         or {"treatmentHarness", "treatmentModel"} & factory(p)["evaluation"].keys())
     for p in (
         "tooling/base/agent-factory/resources",
         "tooling/gcp-0/agent-factory/resources",

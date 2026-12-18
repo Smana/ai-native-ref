@@ -33,6 +33,12 @@ roomTools:
     url: http://runlore.runlore.svc.cluster.local:8080/mcp
     tools: [kb_search, kb_get]
     roles: [triager]
+  # Live test of untrusted-input hardening H3 and H4, Smana/headlamp-crossplane-trace alone, reverted
+  # after the session (tooling/gcp-0/agent-factory/helm-values-hardening.yaml): output_push to that
+  # repository's runs, and forge_read through the factory with the projected token kustomization.yaml's
+  # HelmRelease patch mounts (broker.hardening.forgeRead.audience).
+  pushRepositories: [Smana/headlamp-crossplane-trace]
+  forgeReadTokenFile: /var/run/secrets/maku/factory/token
 # One span per tool call on the human and run MCP servers; config.yaml replaces the chart's config.
 tracing:
   otlpEndpoint: agent-traces-collector.observability.svc.cluster.local:4317

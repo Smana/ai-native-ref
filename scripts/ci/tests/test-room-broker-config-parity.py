@@ -48,8 +48,14 @@ def minus_switches(cfg):
     return out
 
 
+# The hardening live test (tooling/gcp-0/agent-factory/helm-values-hardening.yaml), reverted after the
+# session: gcp-0's roomTools also names pushRepositories and forgeReadTokenFile.
+gcp_room_tools = dict(gcp["roomTools"])
+checks["gcp-0's hardening test keys name headlamp-crossplane-trace and the factory token alone"] = (
+    gcp_room_tools.pop("pushRepositories", None) == ["Smana/headlamp-crossplane-trace"]
+    and gcp_room_tools.pop("forgeReadTokenFile", None) == "/var/run/secrets/maku/factory/token")
 checks["gcp-0's broker config is base's but for webhooks, human.mcp, human.slackLink, human.intake, human.slackDecide and human.roomActs"] = (
-    minus_switches(gcp) == minus_switches(config))
+    minus_switches({**gcp, "roomTools": gcp_room_tools}) == minus_switches(config))
 checks["gcp-0's human.mcp stays enabled"] = (gcp["human"]["mcp"].get("enabled") is True)
 
 aws_copy = ROOT / "infrastructure/aws-0/room-broker/config.yaml"

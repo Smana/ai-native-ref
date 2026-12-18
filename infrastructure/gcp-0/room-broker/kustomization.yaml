@@ -127,3 +127,11 @@ patches:
       - op: add
         path: /spec/values/runController/model/gateway/prices/gemini-light
         value: {input: "1.65", output: "8.25"}
+      # Live test of untrusted-input hardening H4 (config.yaml's roomTools.forgeReadTokenFile): the
+      # broker's projected token for the factory's system audience, which the factory's
+      # api.systemPrincipals maps to system:broker. Reverted after the session.
+      - op: add
+        path: /spec/values/broker/hardening
+        value:
+          forgeRead:
+            audience: agent-factory

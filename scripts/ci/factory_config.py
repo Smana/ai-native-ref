@@ -309,7 +309,16 @@ def render(cloud, manifests, out):
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     vals = values(ROOT, cloud)
-    (out / "config.yaml").write_text(substitute(yaml.safe_dump(vals["maku-factory"]["config"], allow_unicode=True), cloud))
+    cfg = dict(vals["maku-factory"]["config"])
+    # The chart writes config.runTokens from the runTokens value, and the agents App's mounted files
+    # beside it, as the factory then reads them: the hardening checks (hardening.publisher.minter
+    # needs runTokens.enabled) see what the pod sees.
+    rt = vals["maku-factory"].get("runTokens") or {}
+    if rt.get("enabled") or rt.get("perRun"):
+        cfg["runTokens"] = {k: True for k in ("enabled", "perRun") if rt.get(k)}
+        cfg["github"] = {"agentsAppIDFile": "/etc/agent-factory-agents/app_id",
+                         "agentsKeyFile": "/etc/agent-factory-agents/private_key", **(cfg.get("github") or {})}
+    (out / "config.yaml").write_text(substitute(yaml.safe_dump(cfg, allow_unicode=True), cloud))
     docs = _docs(pathlib.Path(manifests))
     have = {(d.get("kind"), d["metadata"]["name"]) for d in docs}
     docs += [o for o in catalog_objects(vals) if (o.get("kind"), o["metadata"]["name"]) not in have]

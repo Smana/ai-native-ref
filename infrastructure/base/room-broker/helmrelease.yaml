@@ -77,29 +77,29 @@ spec:
       namespaces: [agents]
     runController:
       enabled: true
-      # maku v0.63.1 by digest, as the broker's image.
+      # maku v0.64.0 by digest, as the broker's image.
       image:
         repository: ghcr.io/smana/maku-run-controller
-        tag: "v0.63.1@sha256:1afaf0baeed71eccf3d692412a41f7a7df6a40553979c29e62603737b380da60"
+        tag: "v0.64.0@sha256:46af3d07af040f9ba31d5397e7ffa284f940842bc191cee818342005181484a3"
       images:
         harness:
           repository: ghcr.io/smana/maku-harness
-          tag: "v0.63.1@sha256:267a5d7cc3a970246dd0fd2924430411b883275e5b82d7a2ce6d3cf2258db5b6"
+          tag: "v0.64.0@sha256:89cd8dc585adef6fa9799aa59daf1c79075798f331522949308d4053ca0d5a35"
         bridge:
           repository: ghcr.io/smana/maku-bridge
-          tag: "v0.63.1@sha256:094f53081454160805895ebe62dae0af6caf031d9eb6e81d4499af48040ffba4"
+          tag: "v0.64.0@sha256:ad7b8799aa298d0761f4f466487871fa51c08db4f0cf695febdc88cc451ff7f8"
         # The OpenCode harness, the factory's default since 2026-11-27 (the Factory's defaults.harness):
         # pinned, the chart renders images.opencode and adds this repository to the run-pod admission
         # policy. No Factory runs a harness trial (test-agent-harness-default.py).
         opencode:
           repository: ghcr.io/smana/maku-opencode
-          tag: "v0.63.1@sha256:30d2073d483d4847d761afd1160feec50d375a1046eec47d523deb1cf7f7b97d"
+          tag: "v0.64.0@sha256:dd9d425f31bab82b5232612417f24951f8ad0c10670a15397ee17d0581cbec13"
         # The opt-in browser sidecar (Maku v0.56.0, harness screenshots): only a Repository with
         # spec.screenshots gets it, on implementer and tester runs; the chart adds it to the run-pod
         # admission policy. Pre-pulled by the headroom pod.
         browser:
           repository: ghcr.io/smana/maku-browser
-          tag: "v0.63.1@sha256:f92fab98f924158e70f047bd8baf8b10ad0e05341528cee73cf9d06c2be514a3"
+          tag: "v0.64.0@sha256:f651678492710277819263f96f00f04f8678f173e40063bfa0b552edef9db734"
         # The postgres service sidecar (Maku v0.57.x, loopback 127.0.0.1:5432, empty at each run's start):
         # only a Repository with spec.runtime.services [postgres] gets it, today image-gallery. The
         # official image at the major version image-gallery's docker-compose.yml and atlas.hcl use (15),
@@ -185,8 +185,8 @@ spec:
     broker:
       image:
         repository: ghcr.io/smana/maku-broker
-        # maku v0.63.1 by digest. Move it with ocirepository.yaml (the chart) and crd-rooms.yaml together.
-        tag: "v0.63.1@sha256:0eafa14690ee54db47659ff8ff9fa0a01955cf0c1a01caece2cc6b8dda1b99c0"
+        # maku v0.64.0 by digest. Move it with ocirepository.yaml (the chart) and crd-rooms.yaml together.
+        tag: "v0.64.0@sha256:42ed34903af5d7cd880e25bd3452117ee3bd8224b7e32e87ce49336d7dd0fffb"
       # Two (§9): the leader lease picks the controller, and every replica serves humans through the
       # LISTEN/NOTIFY hub (ruling AT). pdb.yaml keeps one through a drain.
       replicas: 2

@@ -43,7 +43,7 @@ spec:
       # containers use the run images, so the kubelet pre-pulls what an R3 run pulls.
       initContainers:
         - name: harness-admission
-          image: ghcr.io/smana/maku-harness:v0.63.1@sha256:267a5d7cc3a970246dd0fd2924430411b883275e5b82d7a2ce6d3cf2258db5b6
+          image: ghcr.io/smana/maku-harness:v0.64.0@sha256:89cd8dc585adef6fa9799aa59daf1c79075798f331522949308d4053ca0d5a35
           restartPolicy: Always
           command: ["tini", "--", "python3", "-c"]
           args:
@@ -80,7 +80,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
         - name: room-bridge
-          image: ghcr.io/smana/maku-bridge:v0.63.1@sha256:094f53081454160805895ebe62dae0af6caf031d9eb6e81d4499af48040ffba4
+          image: ghcr.io/smana/maku-bridge:v0.64.0@sha256:ad7b8799aa298d0761f4f466487871fa51c08db4f0cf695febdc88cc451ff7f8
           args: ["gate"]
           resources:
             requests: {cpu: 10m, memory: 16Mi}
@@ -90,7 +90,7 @@ spec:
         # The browser sidecar's image (harness screenshots): pulled here so an opted-in run does
         # not pay it. Its gate and browser never start: the container only sleeps.
         - name: browser
-          image: ghcr.io/smana/maku-browser:v0.63.1@sha256:f92fab98f924158e70f047bd8baf8b10ad0e05341528cee73cf9d06c2be514a3
+          image: ghcr.io/smana/maku-browser:v0.64.0@sha256:f651678492710277819263f96f00f04f8678f173e40063bfa0b552edef9db734
           command: ["sleep", "infinity"]
           readinessProbe:
             exec: {command: ["true"]}
@@ -103,7 +103,7 @@ spec:
             limits: {cpu: 50m, memory: 32Mi}
           securityContext: *container-security
         - name: harness
-          image: ghcr.io/smana/maku-harness:v0.63.1@sha256:267a5d7cc3a970246dd0fd2924430411b883275e5b82d7a2ce6d3cf2258db5b6
+          image: ghcr.io/smana/maku-harness:v0.64.0@sha256:89cd8dc585adef6fa9799aa59daf1c79075798f331522949308d4053ca0d5a35
           command: ["tini", "--", "sleep", "infinity"]
           readinessProbe:
             exec: {command: ["true"]}

@@ -6,7 +6,7 @@ linkTitle: Status
 weight: 60
 description: "Active reference cluster, pinned Maku release, served repositories, switches in use, self-hosted serving posture, and the latest live validation."
 activeCluster: gcp-0
-lastVerified: 2026-12-18
+lastVerified: 2026-12-19
 ---
 
 This page tracks the **reference deployment** on [Cloud Native Reference](https://cnref.ogenki.io/):
@@ -22,7 +22,7 @@ For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]
 | Item | State |
 |---|---|
 | **Active cluster** | `gcp-0`, pinned in `.github/agent-factory.yaml`; `aws-0` is ready to take over ([switch the active cluster]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}})) |
-| **Pinned Maku release** | Maku {{< maku-version >}}, at ai-native-ref tag `v4.1.46` |
+| **Pinned Maku release** | Maku {{< maku-version >}}, at ai-native-ref tag `v4.1.52` |
 | **Default harness** | OpenCode; OpenHands for a task labelled `harness:openhands` and for every run on a Gemini alias |
 | **Default model** | `agent-default`: Z.ai GLM-5.4 on public data, Claude Opus 5.5 on internal data |
 | **Reviewers and scoper** | `gemini-standard` (Gemini 4 Neon) on public data, in every workflow, on both clusters |
@@ -54,18 +54,23 @@ the cluster tools and the guardrails.
 
 ## Latest live validation {#latest-validation}
 
-**Maku v0.62.0 to {{< maku-version >}}, on `gcp-0` on 2026-12-18.** The day's real work was read
-back from the broker, its `/mcp` endpoint, the Web UI and GitHub; in the afternoon, a project with two
-small tasks was started on purpose to exercise what that work had not:
+**Maku v0.62.0 to {{< maku-version >}}, on `gcp-0` on 2026-12-18 and 19.** The day's real work was read
+back from the broker, its `/mcp` endpoint, the Web UI and GitHub. In the afternoon, a project with two
+small tasks was started on purpose to exercise what that work had not. In the evening, each switch
+the day's work left off was turned on for its test, then reverted:
 
 | Pass | Result | Record |
 |---|---|---|
 | Room page (Now band, run view, rail), cluster tools in a triager run, run skills, approval after a requested revision, a budget stop continued from its saved branch, the recorded merge path and dollar spend, pull request evidence, the direct MCP connection | Pass | [Results](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md) |
 | Projects, answering the scoper, editable queued notes, `maku approve`, **Steer now** from an MCP steer link | Pass | [Live tests](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md#live-tests) |
-| Speak-human MCP answers; a reviewer refused by its provider | Partial: the user blocks hold, no catalogue refusal was seen; the refused reviewer retried, and whether the task was held is not recorded | [Results](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md) |
+| `maku/config`, a held reviewer, a model trial, a policy demotion and the three policy alerts, the **Skills** tab and its outcomes, skill stop and resume, recommendations, `skill: generate`, `skill: remove`, the SkillSpector scan, the `kb-gaps` routine, enforced outputs and pushes (H2, H3) | Pass | [Evening tests](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md#evening-tests) |
+| Routine event triggers; filtered reads (H4); readiness (H5) | Partial: the bindings loaded but none fired; the model's `forge_read` calls were refused as writes; readiness lacks only an injection drill | [Evening tests](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md#evening-tests) |
+| On Maku v0.64.1: readable MCP refusals from the catalogue, the `machine-sent via maku` label, and a rail click that brings the run view into sight | Pass | [Re-checks](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/results-gcp-0-2026-12-18.md#re-checks-on-v0641) |
 
-Still without a live check: the tool-gateway guardrails and call rate, approval reuse, routine event
-triggers, the 80 % spend warning, and agentgateway 1.8.1.
+Fixed in v0.64.1 and awaiting a live occurrence: approval reuse, the 80 % wrap-up note in the room,
+and `on: runlore` through the factory's API. Still without a live check: the tool-gateway
+guardrails and call rate, a routine event trigger firing, withholding a low-trust author's text,
+vouched stops, and agentgateway 1.8.1.
 
 The last full pass is Maku `v0.59.0` and its release candidates, on `aws-0`, 2026-12-02 and
 2026-12-03:

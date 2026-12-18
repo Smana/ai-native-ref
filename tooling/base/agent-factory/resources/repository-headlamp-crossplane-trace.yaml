@@ -32,6 +32,10 @@ spec:
       mode: propose
       cron: "0 8 * * 1"
       maxCostUSD: 1
+      # Live test of event triggers (Maku v0.64.0, 2026-12-18), reverted after the session: also fire
+      # when `ci` fails on a default-branch head. A red head a factory merge owns is skipped (monitor_owns).
+      on:
+        - defaultBranchRed: {checks: [ci], consecutive: 1}
   # Reusable merge policies (shadow until clean decisions accrue).
   mergePolicies:
     - name: docs

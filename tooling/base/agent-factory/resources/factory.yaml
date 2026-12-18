@@ -117,6 +117,13 @@ spec:
     # Unset, every task takes tier standard, classifier static, without a call (since v0.25.0).
     # controlPercent: 0 (workflows review WF9): Factory.spec.evaluation is the one comparison switch.
     controlPercent: 0
+  # Live model trial (Maku v0.64.0, 2026-12-18), reverted after the session: half the unpinned tasks
+  # (the control cohort) keep agent-default; the treatment cohort's implementer runs on tier-standard
+  # (glm-5.3-flashx on the public listener). Read it with `maku stages --by model`.
+  evaluation:
+    controlPercent: 50
+    treatmentModel: tier-standard
+    treatmentRoles: [implementer]
   # Every tier asks for agent-default (R11). The router serves tier-* on both listeners since
   # AGW-8; a tier moves to its name with that model's meter price below.
   tiers:

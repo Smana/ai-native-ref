@@ -13,8 +13,8 @@ spec:
   # Flux pulls the digest (it wins over the tag), so a re-pushed tag changes nothing. The tag
   # stays for Renovate and for readers.
   ref:
-    tag: "0.62.0"  # maku v0.62.0
-    digest: sha256:627ce26b2bd03d9b53cf2a2c955f32f6aa34fd8e3a7fdf4bc99c9b28db0592a5
+    tag: "0.62.1"  # maku v0.62.1
+    digest: sha256:0dee0ee3dc84ced689ec06ace741e075beb612e8bf6b754c5791dd2a6147fc58
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

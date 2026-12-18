@@ -3,34 +3,53 @@ title: Maku on Cloud Native Ref
 linkTitle: Maku on CNR
 weight: 30
 diataxis: values
-description: "How ai-native-ref deploys Maku via the agent-platform Flux umbrella on Cloud Native Reference: pinned host seams, active policies, and day-2 operations."
-lastVerified: 2026-11-27
+description: "How ai-native-ref deploys Maku through the agent-platform Flux umbrella on Cloud Native Reference: the host seams it pins and the features it switches on."
+lastVerified: 2026-12-18
 ---
 
-This repository deploys [Maku](https://maku.build/) on [Cloud Native Reference](https://cnref.ogenki.io/) as the `agent-platform` Flux umbrella (`clusters/aws-0-agent-platform/` and `clusters/gcp-0-agent-platform/`). For Maku's product guides, installation on any Kubernetes cluster, user guide, architecture, and reference, see [maku.ogenki.io](https://maku.build/) — [Quickstart]({{< maku "get-started/quickstart/" >}}), [User guide]({{< maku "guide/" >}}), [Install]({{< maku "install/" >}}), and [Operate]({{< maku "operate/" >}}).
+This repository runs [Maku](https://maku.build/) on [Cloud Native Reference](https://cnref.ogenki.io/)
+as the `agent-platform` Flux umbrella: Maku's own charts, wired to the host's identity, database,
+network, secrets and telemetry. This page lists what the host decides. For the product, read Maku's
+[Core workflow]({{< maku "use/workflow/" >}}), [Install]({{< maku "install/" >}}) and
+[Operate]({{< maku "operate/" >}}) guides.
 
 ## Host seams pinned here {#seams}
 
 | Seam | Choice on this host | Manifest path |
 |---|---|---|
-| **Flux umbrella** | `agent-platform` child Kustomizations, pinned Maku OCI charts and image digests | `tooling/base/agent-factory/helm-values-configmap.yaml`, `infrastructure/base/room-broker/helmrelease.yaml` |
-| **Database** | CloudNativePG `SQLInstance` (`xplane-rooms` in `agent-system`), WAL archived to object storage | `infrastructure/base/room-broker/sqlinstance.yaml` |
-| **Identity & exposure** | ZITADEL OIDC (`rooms-proxy`, `agents-member`, `agents-admin`) behind `oauth2-proxy` on the Tailscale Gateway + broker `/link/github` | `infrastructure/base/room-broker/config.yaml` |
-| **Model gateway** | `maku-gateway` (`agentgateway`) with `public` (Z.ai, Kimi, Mistral, and Vertex AI Gemini on Google Cloud via Workload Identity) and `internal` (Anthropic) listeners + `agent-ratelimit` | `infrastructure/base/agent-gateway/model-gateway/helmrelease.yaml` |
-| **Secrets** | Dedicated OpenBao `agents` mount (GitHub Apps, provider API keys, Slack tokens) isolated from `openbao-platform` | `security/base/agent-secrets/` |
-| **Sandbox runtime** | `maku-run-controller` scheduling gVisor pods on dedicated spot `agents-gvisor` pools + default-deny Cilium egress + GitHub install window + opt-in loopback sidecars (`maku-browser` on `ai-native-ref`, Postgres on `image-gallery`) | `infrastructure/base/runtimeclass-gvisor/`, `infrastructure/base/room-broker/helmrelease.yaml` |
-| **Observability** | Shared VictoriaMetrics, VictoriaLogs, VictoriaTraces (behind `agent-traces-collector`), and Grafana dashboards | `observability/base/agent-platform/` |
+| **Flux umbrella** | Maku's charts and images, pinned by digest | `tooling/base/agent-factory/`, `infrastructure/base/room-broker/` |
+| **Database** | CloudNativePG `xplane-rooms`, WAL archived to object storage | `infrastructure/base/room-broker/sqlinstance.yaml` |
+| **Identity & exposure** | ZITADEL OIDC behind `oauth2-proxy` on the Tailscale Gateway | `infrastructure/base/room-broker/config.yaml` |
+| **Model gateway** | `agentgateway`, one listener per data class, token budgets | `infrastructure/base/agent-gateway/model-gateway/` |
+| **Tool gateway** | `agentgateway`, read-only cluster tools for triager runs | `infrastructure/base/agent-gateway/` |
+| **Secrets** | A dedicated OpenBao `agents` mount | `security/base/agent-secrets/` |
+| **Sandbox runtime** | gVisor on spot `agents-gvisor` pools, default-deny Cilium egress | `infrastructure/base/runtimeclass-gvisor/`, `infrastructure/base/room-broker/helmrelease.yaml` |
+| **Observability** | Maku's dashboards and alerts on the shared Victoria stack | `observability/base/agent-platform/` |
 
-## Active policies and upkeep routines {#policies}
+The two gateways have their own page: [Model and tool gateways]({{< relref "/docs/maku-deployment/gateways.md" >}}).
 
-- **Merge policies:** chart catalog enabled (`docs-links`, `docs`; custom `deps-patch`, `deps-minor`, `dead-links`, `alert-rules`, `kb-entries`) with `policyManagement.stage: manage` and `maku/merge-gate` (`tooling/base/agent-factory/resources/`). Only `docs-links` on `cloud-native-ref` runs `live`; all other bindings run `shadow` ([Merge policies]({{< maku "use/merge-policies/" >}})).
-- **Upkeep routines:** six starter `Routine` objects enabled in the catalog (`routines.catalog.enabled: true`) with `routines.uiWrite: false` so repository bindings stay GitOps-managed ([Upkeep routines]({{< maku "use/upkeep-routines/" >}})).
-- **Single-owner fence:** `.github/agent-factory.yaml` pins `factory:` to the single active cluster ([Status]({{< relref "/docs/status.md#clusters" >}})).
+## Features switched on {#policies}
+
+| Feature | Setting on this host | Maku guide |
+|---|---|---|
+| **Workflows** | `standard` by default, `careful` on step-up, `thorough` by label | [Workflows]({{< maku "concepts/factory/#the-shipped-workflows" >}}) |
+| **Outcomes** | A change, a plan first, a review, or findings only | [Core workflow]({{< maku "use/workflow/" >}}) |
+| **Merge policies** | The chart's catalog plus five custom classes; a binding starts in `shadow` | [Merge policies]({{< maku "use/automation/merge-policies/" >}}) |
+| **Upkeep routines** | The chart's seven starter routines, bound per repository in git | [Upkeep routines]({{< maku "use/automation/upkeep-routines/" >}}) |
+| **Projects** | An issue labelled `factory/project` becomes a project | [Projects]({{< maku "use/repositories/projects/" >}}) |
+| **Repository lessons** | Stored with the rooms, recalled into briefs | [Lessons]({{< maku "use/learning/lessons/" >}}) |
+| **Slack** | Events API; the broker verifies every signature | [Slack]({{< maku "use/interfaces/slack/" >}}) |
+| **Single-owner fence** | `.github/agent-factory.yaml` names the one acting cluster | [Day-2 operations]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}}) |
+
+Served repositories, `live` bindings and bound routines are on the
+[status page]({{< relref "/docs/status.md#deployment" >}}); their manifests are in
+`tooling/base/agent-factory/resources/`.
 
 ## Operating this deployment {#operate}
 
 {{< cards >}}
-  {{< card link="day-2/" title="Day-2 operations" icon="shield-check" subtitle="Kill switch, upgrading pinned Maku releases, restoring xplane-rooms, and switching the active cluster." >}}
+  {{< card link="gateways/" title="Model and tool gateways" icon="switch-horizontal" subtitle="Providers per data class, models per role, cluster tools and guardrails." >}}
+  {{< card link="day-2/" title="Day-2 operations" icon="shield-check" subtitle="Kill switch, upgrades, restores and switching the active cluster." >}}
   {{< card link="/docs/reference/host-contract/" title="Host contract" icon="link" subtitle="What Cloud Native Reference guarantees and how to resume the umbrellas." >}}
-  {{< card link="/docs/status/" title="Reference deployment status" icon="map" subtitle="Active cluster, pinned Maku release, and live validation runbooks." >}}
+  {{< card link="/docs/status/" title="Reference deployment status" icon="map" subtitle="Active cluster, pinned release, served repositories, live validation." >}}
 {{< /cards >}}

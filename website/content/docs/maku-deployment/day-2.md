@@ -5,7 +5,7 @@ aliases:
   - /docs/operate/day-2/
 weight: 10
 description: "Operate Maku on this host: stop the factory in an emergency, upgrade the pinned release, restore the room database, and switch the active cluster."
-lastVerified: 2026-11-27
+lastVerified: 2026-12-18
 diataxis: how-to
 ---
 
@@ -21,16 +21,21 @@ Create the `agent-factory-stop` ConfigMap in `agent-system` to engage the cluste
 kubectl create configmap agent-factory-stop -n agent-system
 ```
 
-That single object pauses issue, Slack and API intake across every served repository, refuses new
-`AgentRun` objects, and revokes running tasks from outside their sandboxes. Remove the ConfigMap when
-you are ready to resume normal intake:
+That one object stops the whole factory, in every served repository:
+
+- every open task ends as stopped, and its runs are revoked;
+- every live run in `agents` is revoked and deleted, a person's own runs included;
+- label, routine and RunLore intake, and the run-request API, answer "stopped" until you remove it.
+
+Keep it out of git, so Flux never reverts it. Remove it when you are ready to resume:
 
 ```bash
 kubectl delete configmap agent-factory-stop -n agent-system
 ```
 
-If you cannot reach the cluster API, apply the stop label on the pinned control issue on GitHub so the
-factory stops itself on its next poll. If a GitHub App key is suspected compromised, suspend the
+If you cannot reach the cluster API, add the `factory/stop` label to the control issue named in
+`control:` of `tooling/base/agent-factory/resources/factory.yaml`; the factory creates the same
+ConfigMap on its next poll, and removing the label removes it. If a GitHub App key is suspected compromised, suspend the
 `ogenki-agents` or `ogenki-agent-merger` App installation in GitHub settings to cut git writes at
 GitHub's edge immediately.
 
@@ -39,8 +44,23 @@ and [runbook 09 (App key compromise)](https://github.com/Smana/ai-native-ref/blo
 
 ## Upgrade Maku {#upgrade-maku}
 
-Every Maku artifact on this platform is pinned by version and digest in git so Flux never deploys a
-moving tag:
+Every Maku artifact on this platform is pinned by version and digest in git, so Flux never deploys a
+moving tag. An upgrade moves all of them together, in one pull request:
+
+```mermaid
+flowchart LR
+  subgraph git["In git"]
+    direction TB
+    bump["Bump every pin<br/>and makuVersion"] --> check["task check<br/>locally"]
+    check --> pr["Pull request<br/>CI green, merge"]
+  end
+  subgraph cluster["On the active cluster"]
+    direction TB
+    flux["Flux reconciles"] --> live["Live check<br/>results record"]
+    live --> status["Status page<br/>updated"]
+  end
+  git --> cluster
+```
 
 | Artifact | Path in this repository |
 |---|---|
@@ -66,10 +86,13 @@ Follow this checklist on every Maku upgrade:
    `tooling/base/agent-factory/resources/` if active policy modes or host seams changed.
 3. Run `task check` locally and confirm every pin, schema and site-contract guard exits zero before
    opening the pull request.
-4. Once the new release reconciles and passes its live check on the active cluster, update
-   `lastVerified` on `website/content/docs/status.md`.
+4. Read Maku's [upgrading notes]({{< maku "operate/upgrading/" >}}) for every release you skip
+   over: a release that changes an install step says so there.
+5. Once the new release reconciles and passes its live check on the active cluster, add a results
+   record under `docs/runbooks/agent-factory/`, then update the latest validation and `lastVerified`
+   on `website/content/docs/status.md`.
 
-See Maku's [upgrades]({{< maku "operate/rooms/#upgrades" >}}) and
+See Maku's [room database upgrade rules]({{< maku "operate/rooms/#upgrades" >}}) and
 [runbook 11 (end-to-end validation)](https://github.com/Smana/ai-native-ref/blob/main/docs/runbooks/agent-factory/11-v1-validation.md).
 
 ## Restore {#restore}
@@ -102,13 +125,26 @@ the factory at a time. Each served repository names the active cluster in `.gith
 (`factory: <cluster>`), and a factory controller ignores any repository whose fence names another
 cluster.
 
+```mermaid
+flowchart LR
+  subgraph out["Outgoing cluster"]
+    direction TB
+    drain["Drain runs or<br/>engage the stop"] --> fence["Move the fence<br/>in every repository"]
+  end
+  subgraph inc["Incoming cluster"]
+    direction TB
+    flux["Swap the umbrellas'<br/>suspend flags"] --> resume["Takes intake"]
+  end
+  out --> inc
+```
+
 To hand intake from one cluster to the other:
 
 1. Drain active runs on the outgoing cluster (`kubectl get agentruns.maku.ogenki.io -n agents`) or pause
    intake with `agent-factory-stop` until in-flight runs finish.
-2. Update `factory:` in `.github/agent-factory.yaml` and update `activeCluster:` plus the `Active:` line
-   under [Clusters]({{< relref "/docs/status.md#clusters" >}}) on `website/content/docs/status.md` in
-   the same commit; `scripts/ci/check-site-contract.py` refuses one without the other.
+2. Update `factory:` in `.github/agent-factory.yaml`, and `activeCluster:` plus the **Active
+   cluster** row of the [status page]({{< relref "/docs/status.md#deployment" >}}), in the same
+   commit; `scripts/ci/check-site-contract.py` refuses one without the other.
 3. Flip `.github/agent-factory.yaml` in the other served repositories and switch the Flux umbrella
    `suspend` flags on the host repository so the incoming cluster reconciles `agent-platform`.
 

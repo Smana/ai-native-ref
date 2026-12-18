@@ -2,7 +2,7 @@
 title: Reference
 weight: 50
 description: "Look-up pages for this reference deployment: the Crossplane InferenceService claim and the Cloud Native Reference host contract."
-lastVerified: 2026-11-27
+lastVerified: 2026-12-18
 ---
 
 Reference pages specific to this repository's Cloud Native Reference deployment. For Maku's product reference (HTTP/MCP API, CRDs, budgets, metrics, alerts, configuration, and security controls), see [Maku › Reference]({{< maku "reference/" >}}).

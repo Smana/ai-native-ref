@@ -7,14 +7,14 @@ aliases:
 weight: 20
 diataxis: explanation
 description: "Envoy AI Gateway for humans and coding clients: OpenAI-compatible API, API keys, Semantic Router (MoM), LoRA canaries, and shadow token budgets."
-lastVerified: 2026-11-27
+lastVerified: 2026-12-18
 ---
 
 Humans and coding clients reach self-hosted and frontier models through **`ai-gateway`** (Envoy Gateway + Envoy AI Gateway). It speaks the OpenAI API: a client points at one endpoint, names a model — or asks the Semantic Router (`model: MoM`) to choose one — and never learns which pod answered.
 
-For agent runs, Maku uses its own **`model-gateway`** (`agentgateway`, configured by the `maku-gateway` chart with per-run JWT audiences and data-class listeners): see Maku's [Model gateway]({{< maku "install/gateway/" >}}), [Model routing and cost]({{< maku "concepts/routing-and-cost/" >}}), and [Maku on Cloud Native Ref]({{< relref "/docs/maku-deployment/_index.md" >}}).
+Agent runs never use `ai-gateway`. They call Maku's model gateway and a tool gateway, both on `agentgateway`, with a token of their own: see [Model and tool gateways]({{< relref "/docs/maku-deployment/gateways.md" >}}).
 
-![The two gateways side by side: humans and coding clients reach ai-gateway over the tailnet with an API key, while agent runs call Maku's model-gateway with per-run tokens. Both write access logs and gen_ai metrics to the Victoria stack](/images/diagrams/ai-platform-2.svg)
+![Three gateways side by side: coding clients reach ai-gateway over the tailnet with an API key, while agent runs call the model gateway and the tool gateway with their own token. All of them report to the Victoria stack](/images/diagrams/ai-platform-2.svg)
 
 *Source: [`docs/architecture/ai-platform.drawio`](https://github.com/Smana/ai-native-ref/blob/main/docs/architecture/ai-platform.drawio), page 2.*
 
@@ -50,7 +50,11 @@ The two calls reach the same pod. The difference is roughly **250–300 ms** of 
 
 ## The request path {#the-request-path}
 
-The [hop-by-hop request path](/images/diagrams/llm-platform-1.svg) shows each stage below in one picture.
+Each request passes the same four stages, in this order:
+
+![The request path: a laptop over the tailnet, or OpenWebUI and Promptfoo inside the cluster, reach the ai-gateway Service; in the Envoy pod the API key check, the Semantic Router and the AI Gateway extproc run in turn before the route forwards to the model's vLLM pod](/images/diagrams/llm-platform-1.svg)
+
+*Source: [`docs/architecture/llm-platform.drawio`](https://github.com/Smana/ai-native-ref/blob/main/docs/architecture/llm-platform.drawio), page 1.*
 
 **Ingress.** External clients arrive over Tailscale at the Cilium Gateway `platform-tailscale-general` and are forwarded to the Envoy AI Gateway data-plane Service. In-cluster clients — OpenWebUI and the nightly Promptfoo eval — address that Service directly. Nothing is reachable from the public internet; see [Private access](https://cnref.ogenki.io/docs/platform/networking/private-access/).
 
@@ -89,4 +93,4 @@ The adapter name is matched **verbatim** against `loraAdapters[].name` — it is
 
 ## Maku's model gateway {#the-agent-gateway-agent-runs}
 
-Agent runs and the room broker's planner do not call `ai-gateway`; they call Maku's `model-gateway` (`infrastructure/base/agent-gateway/model-gateway/`), deployed on `agentgateway` with per-run projected ServiceAccount tokens, data-class listeners (`public` and `internal`), and rate-limit backstops. See Maku's [Model gateway reference]({{< maku "install/gateway/" >}}) and [ADR-0053]({{< maku "decisions/0053-agent-router-on-agentgateway/" >}}).
+Agent runs and the room broker's planner do not call `ai-gateway`. They call Maku's model gateway (`infrastructure/base/agent-gateway/model-gateway/`), which knows each run by its own token, keeps public and internal data on separate listeners, and charges every call to a budget. [Model and tool gateways]({{< relref "/docs/maku-deployment/gateways.md" >}}) covers it on this host; Maku's [Model gateway]({{< maku "install/gateway/" >}}) guide and [ADR-0053]({{< maku "decisions/0053-agent-router-on-agentgateway/" >}}) cover the design.

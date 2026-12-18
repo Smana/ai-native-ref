@@ -7,10 +7,10 @@ aliases:
 weight: 30
 diataxis: how-to
 description: "Connect coding clients (OpenCode, Continue, Copilot CLI, OpenWebUI) to ai-gateway for self-hosted and frontier models."
-lastVerified: 2026-11-27
+lastVerified: 2026-12-18
 ---
 
-This page configures coding clients to call **`ai-gateway`** for chat, edits, and FIM autocomplete on this deployment. To hand off background tasks to Maku from your coding agent (`maku setup <client>` and the `/maku` MCP tools), see Maku's [Terminal and coding agent guide]({{< maku "guide/terminal-and-coding-agent/" >}}) and [CLI reference]({{< maku "use/cli/" >}}).
+This page configures coding clients to call **`ai-gateway`** for chat, edits, and FIM autocomplete on this deployment. To hand off background tasks to Maku from your coding agent (`maku setup <client>` and the `/maku` MCP tools), see Maku's [Coding agents guide]({{< maku "use/interfaces/coding-agents/" >}}) and [CLI reference]({{< maku "reference/cli/" >}}).
 
 ## Support matrix
 

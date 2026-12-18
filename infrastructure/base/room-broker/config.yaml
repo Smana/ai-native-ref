@@ -113,6 +113,9 @@ human:
   # needs/v1 (CD21, CD28): one list, read by /api/needs and by the CLI. Read-only, so it ships on.
   needs:
     enabled: true
+  # Projects (Maku v0.62.0): per-viewer project views, filters, Web UI page, and handoff linking.
+  projects:
+    enabled: true
   # The developer's MCP server (maku mcp, ADR-0059): start is offered by default wherever the planner serves the repository.
   mcp:
     enabled: true

@@ -127,8 +127,9 @@ gemini = {"gemini-standard": {"provider": "vertex", "model": "gemini-4-neon"},
           "gemini-light": {"provider": "vertex", "model": "gemini-4-hydrogen"}}
 GEMINI_VERTEX = {"preset": "vertex", "region": "eu", "dataClasses": ["public"]}
 # The harness's own counter (Maku plan A6): each Gemini alias priced at its served model's meter.prices row.
-want_prices = {a: {"input": f"{meter[t['model']]['input']:.4g}", "output": f"{meter[t['model']]['output']:.4g}"}
-               for a, t in gemini.items()}
+want_prices = {"agent-default": {"input": f"{meter['glm-5.4']['input']:.4g}", "output": f"{meter['glm-5.4']['output']:.4g}"},
+               **{a: {"input": f"{meter[t['model']]['input']:.4g}", "output": f"{meter[t['model']]['output']:.4g}"}
+                  for a, t in gemini.items()}}
 for cloud, project in (("gcp-0", "${project_id}"), ("aws-0", "${gcp_project_id}")):
     vals = released(f"infrastructure/{cloud}/agent-gateway/model-gateway", "model-gateway")
     if vals["providers"].get("vertex") != {**GEMINI_VERTEX, "projectId": project}:

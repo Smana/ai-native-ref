@@ -1,0 +1,70 @@
+# Agent Substrate (v1.1.0) alerts on aws-0.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: agent-substrate
+  namespace: observability
+spec:
+  groups:
+    - name: agent-substrate
+      rules:
+        - alert: SubstrateControlPlaneDown
+          expr: kube_deployment_status_replicas_available{namespace="ate-system", deployment=~"ate-api-server|ate-controller|atenet-router|atenet-egress|ate-idp-server"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Agent Substrate deployment {{ $labels.deployment }} has no available replicas
+            description: Check pod events and logs with kubectl -n ate-system get pods -l app={{ $labels.deployment }}.
+            runbook_url: https://github.com/agent-substrate/substrate/blob/main/docs/guides/observability.md
+            dashboard: https://grafana.${private_domain_name}/d/agent-substrate
+        - alert: SubstrateWorkerPoolUndelivered
+          expr: max by (ate_workerpool_namespace, ate_workerpool_name) (ate_workerpool_desired_workers - ate_workerpool_ready_workers) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Substrate WorkerPool {{ $labels.ate_workerpool_namespace }}/{{ $labels.ate_workerpool_name }} has undelivered workers for 10m
+            description: Desired workers exceed ready workers. Check Karpenter provisioning, node quotas, and worker pod events in ate-system.
+            runbook_url: https://github.com/agent-substrate/substrate/blob/main/docs/guides/observability.md
+            dashboard: https://grafana.${private_domain_name}/d/agent-substrate
+        - alert: SubstrateSnapshotUploadOverdue
+          expr: sum by (pod) (atelet_snapshot_upload_overdue_actors{ate_snapshot_upload_overdue_band="over_15m"}) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: atelet pod {{ $labels.pod }} has actor snapshots overdue for upload by more than 15m
+            description: Background uploads to object storage are failing or saturated; node loss risks losing undurable actor state.
+            runbook_url: https://github.com/agent-substrate/substrate/blob/main/docs/guides/observability.md
+            dashboard: https://grafana.${private_domain_name}/d/agent-substrate
+        - alert: SubstrateActorCrashRateHigh
+          expr: sum(increase(ate_actor_crashes_total[15m])) > 3
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Agent Substrate recorded {{ $value | humanize }} actor crashes over 15m
+            description: Actors are transitioning to ACTOR_STATE_CRASHED. Inspect ate-api-server and atelet logs for Actor crashed events.
+            runbook_url: https://github.com/agent-substrate/substrate/blob/main/docs/guides/observability.md
+            dashboard: https://grafana.${private_domain_name}/d/agent-substrate
+        - alert: SubstrateMicrovmPoolNearLimit
+          expr: sum by (resource_type) (karpenter_nodepools_usage{nodepool="substrate-microvm"}) / sum by (resource_type) (karpenter_nodepools_limit{nodepool="substrate-microvm"}) * 100 > 90
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: substrate-microvm NodePool is above 90 % of its {{ $labels.resource_type }} limit
+            description: Bare-metal microVM capacity is nearly exhausted; new internal-microvm workers will stay Pending until limits are raised or runs finish.
+            runbook_url: https://github.com/agent-substrate/substrate/blob/main/docs/guides/observability.md
+            dashboard: https://grafana.${private_domain_name}/d/agent-substrate
+        - alert: SubstratePostgresDown
+          expr: max(cnpg_collector_up{job="substrate-postgres"}) == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Agent Substrate Postgres instance is down
+            description: ate-api-server depends on substrate-postgres in ate-system. Inspect cnpg cluster status and pod logs.
+            runbook_url: https://github.com/agent-substrate/substrate/blob/main/docs/guides/observability.md
+            dashboard: https://grafana.${private_domain_name}/d/agent-substrate

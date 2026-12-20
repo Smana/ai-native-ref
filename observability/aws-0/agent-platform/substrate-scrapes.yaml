@@ -1,0 +1,180 @@
+# VictoriaMetrics scrape configs for Agent Substrate (v1.1.0) in ate-system.
+# The upstream Helm chart's ate-system-observability NetworkPolicy already permits
+# ingress on ports metrics, prometheus, and envoy-metrics for every pod except
+# k8s-credential-provider, which gets a scoped vmagent-only NetworkPolicy below.
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: ate-api-server
+  namespace: ate-system
+spec:
+  selector:
+    matchLabels:
+      app: ate-api-server
+  namespaceSelector:
+    matchNames:
+      - ate-system
+  podMetricsEndpoints:
+    - port: prometheus
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: ate-api-server
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMServiceScrape
+metadata:
+  name: ate-controller
+  namespace: ate-system
+spec:
+  selector:
+    matchLabels:
+      app: ate-controller
+  namespaceSelector:
+    matchNames:
+      - ate-system
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: ate-controller
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: atelet
+  namespace: ate-system
+spec:
+  selector:
+    matchLabels:
+      app: atelet
+  namespaceSelector:
+    matchNames:
+      - ate-system
+  podMetricsEndpoints:
+    - port: prometheus
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: atelet
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: atenet-router
+  namespace: ate-system
+spec:
+  selector:
+    matchLabels:
+      app: atenet-router
+  namespaceSelector:
+    matchNames:
+      - ate-system
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: atenet-router
+    - port: envoy-metrics
+      path: /stats/prometheus
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: atenet-router-envoy
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: atenet-egress
+  namespace: ate-system
+spec:
+  selector:
+    matchLabels:
+      app: atenet-egress
+  namespaceSelector:
+    matchNames:
+      - ate-system
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: atenet-egress
+    - port: envoy-metrics
+      path: /stats/prometheus
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: atenet-egress-envoy
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: k8s-credential-provider
+  namespace: ate-system
+spec:
+  selector:
+    matchLabels:
+      app: k8s-credential-provider
+  namespaceSelector:
+    matchNames:
+      - ate-system
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: k8s-credential-provider
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: substrate-postgres
+  namespace: ate-system
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: substrate-postgres
+      cnpg.io/podRole: instance
+  namespaceSelector:
+    matchNames:
+      - ate-system
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: substrate-postgres
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: k8s-credential-provider-metrics
+  namespace: ate-system
+spec:
+  podSelector:
+    matchLabels:
+      app: k8s-credential-provider
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmagent
+      ports:
+        - protocol: TCP
+          port: 9090

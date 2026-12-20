@@ -1,0 +1,276 @@
+# Agent Substrate (v1.1.0) operational dashboard for aws-0.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: agent-substrate
+  namespace: agent-system
+spec:
+  allowCrossNamespaceImport: true
+  folderRef: "agents"
+  instanceSelector:
+    matchLabels:
+      dashboards: "grafana"
+  json: |
+    {
+      "title": "Agent Substrate",
+      "uid": "agent-substrate",
+      "tags": ["agents", "substrate"],
+      "schemaVersion": 39,
+      "time": {"from": "now-6h", "to": "now"},
+      "links": [
+        {"title": "Agents", "type": "dashboards", "tags": ["agents"], "asDropdown": false, "includeVars": true, "keepTime": true, "icon": "dashboard"}
+      ],
+      "templating": {
+        "list": [
+          {"name": "datasource", "type": "datasource", "query": "prometheus"}
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "Control Plane & Health",
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 1},
+          "collapsed": false
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Ready pods (ate-system)",
+          "gridPos": {"x": 0, "y": 1, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+          "targets": [
+            {"refId": "A", "expr": "sum(kube_pod_status_ready{namespace=\"ate-system\", condition=\"true\"})"}
+          ]
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Scrape targets up",
+          "gridPos": {"x": 6, "y": 1, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "yellow", "value": 0.9}, {"color": "green", "value": 1}]}}, "overrides": []},
+          "targets": [
+            {"refId": "A", "expr": "sum(up{namespace=\"ate-system\"}) / count(up{namespace=\"ate-system\"})"}
+          ]
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Active actors",
+          "gridPos": {"x": 12, "y": 1, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "noValue": "0"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "expr": "sum(max by (ate_workerpool_namespace, ate_workerpool_name, ate_worker_name) (ate_worker_actor_allocated))"}
+          ]
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "Actor crashes (24h)",
+          "gridPos": {"x": 18, "y": 1, "w": 6, "h": 4},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "noValue": "0", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 5}]}}, "overrides": []},
+          "targets": [
+            {"refId": "A", "expr": "sum(increase(ate_actor_crashes_total[24h]))"}
+          ]
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "ate-controller reconcile rate & errors",
+          "gridPos": {"x": 0, "y": 5, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{controller}} ({{result}})", "expr": "sum by (controller, result) (rate(controller_runtime_reconcile_total{job=\"ate-controller\"}[5m]))"},
+            {"refId": "B", "legendFormat": "{{controller}} errors", "expr": "sum by (controller) (rate(controller_runtime_reconcile_errors_total{job=\"ate-controller\"}[5m]))"}
+          ]
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "ate-controller reconcile p95 duration",
+          "gridPos": {"x": 12, "y": 5, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{controller}} p95", "expr": "histogram_quantile(0.95, sum by (le, controller) (rate(controller_runtime_reconcile_time_seconds_bucket{job=\"ate-controller\"}[5m])))"}
+          ]
+        },
+        {
+          "id": 10,
+          "type": "row",
+          "title": "WorkerPools & Scheduling",
+          "gridPos": {"x": 0, "y": 12, "w": 24, "h": 1},
+          "collapsed": false
+        },
+        {
+          "id": 11,
+          "type": "timeseries",
+          "title": "WorkerPool desired vs ready workers",
+          "gridPos": {"x": 0, "y": 13, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{ate_workerpool_name}} desired", "expr": "max by (ate_workerpool_name) (ate_workerpool_desired_workers)"},
+            {"refId": "B", "legendFormat": "{{ate_workerpool_name}} ready", "expr": "max by (ate_workerpool_name) (ate_workerpool_ready_workers)"}
+          ]
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "Live workers by pool & state",
+          "description": "Averaged across ate-api-server replicas first per upstream guidance.",
+          "gridPos": {"x": 12, "y": 13, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{ate_workerpool_name}} ({{ate_sandbox_class}}) {{ate_worker_state}}", "expr": "sum by (ate_workerpool_name, ate_sandbox_class, ate_worker_state) (avg by (ate_workerpool_namespace, ate_workerpool_name, ate_sandbox_class, ate_worker_state) (ate_workerpool_workers))"}
+          ]
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "Worker CPU & memory booking ratio by pool",
+          "gridPos": {"x": 0, "y": 20, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{ate_workerpool_name}} CPU", "expr": "sum by (ate_workerpool_name) (max by (ate_workerpool_name, ate_worker_name) (ate_worker_cpu_allocated)) / sum by (ate_workerpool_name) (max by (ate_workerpool_name, ate_worker_name) (ate_worker_cpu_capacity))"},
+            {"refId": "B", "legendFormat": "{{ate_workerpool_name}} Memory", "expr": "sum by (ate_workerpool_name) (max by (ate_workerpool_name, ate_worker_name) (ate_worker_memory_allocated_bytes)) / sum by (ate_workerpool_name) (max by (ate_workerpool_name, ate_worker_name) (ate_worker_memory_capacity_bytes))"}
+          ]
+        },
+        {
+          "id": 14,
+          "type": "timeseries",
+          "title": "Scheduler assignment rate by outcome",
+          "gridPos": {"x": 12, "y": 20, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{ate_scheduler_outcome}} ({{ate_sandbox_class}})", "expr": "sum by (ate_scheduler_outcome, ate_sandbox_class) (rate(ate_scheduler_assignment_duration_seconds_count[5m]))"}
+          ]
+        },
+        {
+          "id": 20,
+          "type": "row",
+          "title": "Actor Lifecycle, Router & Snapshots",
+          "gridPos": {"x": 0, "y": 27, "w": 24, "h": 1},
+          "collapsed": false
+        },
+        {
+          "id": 21,
+          "type": "timeseries",
+          "title": "Actor lifecycle p95 duration by operation",
+          "gridPos": {"x": 0, "y": 28, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{ate_actor_operation_name}} p95", "expr": "histogram_quantile(0.95, sum by (le, ate_actor_operation_name) (rate(ate_actor_lifecycle_operation_duration_seconds_bucket[5m])))"}
+          ]
+        },
+        {
+          "id": 22,
+          "type": "timeseries",
+          "title": "Router route p95 latency (ingress) & egress outcomes",
+          "gridPos": {"x": 12, "y": 28, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "ingress resume={{ate_router_resume}} p95", "expr": "histogram_quantile(0.95, sum by (le, ate_router_resume) (rate(atenet_router_route_duration_seconds_bucket{job=\"atenet-router\"}[5m])))"},
+            {"refId": "B", "legendFormat": "egress {{ate_router_outcome}} p95", "expr": "histogram_quantile(0.95, sum by (le, ate_router_outcome) (rate(atenet_router_route_duration_seconds_bucket{job=\"atenet-egress\"}[5m])))"}
+          ]
+        },
+        {
+          "id": 23,
+          "type": "timeseries",
+          "title": "Router request parking & egress rate",
+          "gridPos": {"x": 0, "y": 35, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "parked active", "expr": "sum(atenet_router_parking_active)"},
+            {"refId": "B", "legendFormat": "egress {{ate_router_outcome}} /s", "expr": "sum by (ate_router_outcome) (rate(atenet_router_route_duration_seconds_count{job=\"atenet-egress\"}[5m]))"}
+          ]
+        },
+        {
+          "id": 24,
+          "type": "timeseries",
+          "title": "atelet snapshot upload overdue & undurable max age",
+          "gridPos": {"x": 12, "y": 35, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "max undurable age (s)", "expr": "max(atelet_snapshot_undurable_age_max_seconds)"},
+            {"refId": "B", "legendFormat": "restore {{ate_snapshot_phase}} p95", "expr": "histogram_quantile(0.95, sum by (le, ate_snapshot_phase) (rate(ate_actor_restore_duration_seconds_bucket[5m])))"}
+          ]
+        },
+        {
+          "id": 30,
+          "type": "row",
+          "title": ".metal NodePool (substrate-microvm) & KVM Capacity",
+          "gridPos": {"x": 0, "y": 42, "w": 24, "h": 1},
+          "collapsed": false
+        },
+        {
+          "id": 31,
+          "type": "timeseries",
+          "title": "substrate-microvm Karpenter NodePool usage over limit",
+          "gridPos": {"x": 0, "y": 43, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1, "noValue": "0 (scaled to zero)"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{resource_type}}", "expr": "sum by (resource_type) (karpenter_nodepools_usage{nodepool=\"substrate-microvm\"}) / sum by (resource_type) (karpenter_nodepools_limit{nodepool=\"substrate-microvm\"})"}
+          ]
+        },
+        {
+          "id": 32,
+          "type": "timeseries",
+          "title": "substrate-microvm nodes & ate.dev/kvm capacity",
+          "gridPos": {"x": 12, "y": 43, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "noValue": "0"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "metal nodes", "expr": "count(kube_node_labels{label_karpenter_sh_nodepool=\"substrate-microvm\"})"},
+            {"refId": "B", "legendFormat": "ate.dev/kvm allocatable", "expr": "sum(kube_node_status_allocatable{resource=\"ate_dev_kvm\"})"},
+            {"refId": "C", "legendFormat": "ate.dev/kvm requested", "expr": "sum(kube_pod_container_resource_requests{namespace=\"ate-system\", resource=\"ate_dev_kvm\"})"}
+          ]
+        },
+        {
+          "id": 40,
+          "type": "row",
+          "title": "Maku Runtime Bridge & Substrate Postgres",
+          "gridPos": {"x": 0, "y": 50, "w": 24, "h": 1},
+          "collapsed": false
+        },
+        {
+          "id": 41,
+          "type": "timeseries",
+          "title": "maku-run-controller reconciles & preflight",
+          "gridPos": {"x": 0, "y": 51, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "{{controller}} ({{result}})", "expr": "sum by (controller, result) (rate(controller_runtime_reconcile_total{job=\"run-controller\"}[5m]))"},
+            {"refId": "B", "legendFormat": "{{controller}} errors", "expr": "sum by (controller) (rate(controller_runtime_reconcile_errors_total{job=\"run-controller\"}[5m]))"},
+            {"refId": "C", "legendFormat": "preflight passed", "expr": "max(maku_run_controller_preflight_passed)"}
+          ]
+        },
+        {
+          "id": 42,
+          "type": "timeseries",
+          "title": "substrate-postgres backends & availability",
+          "gridPos": {"x": 12, "y": 51, "w": 12, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "$${datasource}"},
+          "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+          "targets": [
+            {"refId": "A", "legendFormat": "backends total", "expr": "sum(cnpg_backends_total{job=\"substrate-postgres\"})"},
+            {"refId": "B", "legendFormat": "backends waiting", "expr": "sum(cnpg_backends_waiting_total{job=\"substrate-postgres\"})"},
+            {"refId": "C", "legendFormat": "cnpg up", "expr": "max(cnpg_collector_up{job=\"substrate-postgres\"})"}
+          ]
+        }
+      ]
+    }

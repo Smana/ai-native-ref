@@ -4,7 +4,7 @@ aliases:
   - /docs/host-contract/
 weight: 30
 description: What cloud-native-ref guarantees the AI platform, and what the AI platform guarantees back.
-lastVerified: 2026-12-18
+lastVerified: 2026-12-20
 diataxis: reference
 ---
 
@@ -55,9 +55,20 @@ flux resume kustomization llm-platform -n flux-system   # once GPU quota is read
 | **H3 · Substitution variables** | The cluster's variables: its name, environment, project ids, and the Vertex AI role and audience the model gateway uses |
 | **H4 · Network** | The tailnet and public Gateways, Cilium's default deny with the settings gVisor needs, private DNS |
 | **H5 · Namespaces, secrets and identity** | The platform's namespaces, OpenBao mounts, ZITADEL clients, PKI, and Pod Identity or Workload Identity |
-| **H6 · Compute** | Karpenter on AWS, a GKE Sandbox pool and GPU auto-provisioning on GCP, Kubernetes versions |
-| **H7 · Data and storage** | CloudNativePG, Valkey, and the model-weights filesystem on AWS |
+| **H6 · Compute** | Karpenter on AWS (including an optional scale-to-zero bare-metal `substrate-microvm` NodePool exposing KVM `ate.dev/kvm` for hardware `microvm` isolation on `internal` workloads), a GKE Sandbox pool and GPU auto-provisioning on GCP, Kubernetes `1.37+` (for `PodCertificateRequest` projected volumes used by Agent Substrate's `servicedns` and `podidentity` signers) |
+| **H7 · Data and storage** | CloudNativePG, Valkey, the model-weights filesystem on AWS, and an S3/object storage bucket for Agent Substrate snapshots |
 | **H8 · Observability** | Scrapes, rules and dashboards accepted, the trace collector reachable, RunLore's webhook and knowledge base |
+
+## Agent Substrate host requirements {#agent-substrate}
+
+Running Maku on **Agent Substrate** (`runtimeMode: substrate`) adds three host-level requirements
+on top of the base contract:
+
+| Requirement | Contract |
+|---|---|
+| **Kubernetes `1.37+`** | Required for `PodCertificateRequest` projected volumes (`certificates.k8s.io`), used by Substrate's `servicedns` and `podidentity` signers to issue short-lived SPIFFE certificates for control-plane and egress-gateway mTLS |
+| **Optional `substrate-microvm` NodePool** | A scale-to-zero bare-metal Karpenter NodePool exposing KVM (`ate.dev/kvm`) for hardware-virtualized Kata Containers + Cloud Hypervisor `microvm` isolation on `internal` workloads (`public` runs use gVisor) |
+| **Snapshot object storage** | An S3/object storage bucket (S3 on AWS, GCS on GCP) for Agent Substrate filesystem snapshots and `sourceTag` workspace handoffs |
 
 ## What the platform guarantees back {#platform}
 

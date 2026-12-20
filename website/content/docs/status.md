@@ -5,7 +5,7 @@ aliases:
 linkTitle: Status
 weight: 60
 description: "Active reference cluster, pinned Maku release, served repositories, switches in use, self-hosted serving posture, and the latest live validation."
-activeCluster: gcp-0
+activeCluster: aws-0
 lastVerified: 2026-12-19
 ---
 

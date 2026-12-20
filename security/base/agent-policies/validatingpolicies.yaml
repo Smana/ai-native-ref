@@ -36,6 +36,8 @@ spec:
 # Envoy Gateway can neither prefix-match `sub` nor read the kubernetes.io claim,
 # so the audiences agents use are reserved. Cluster-wide, hence Ignore: an
 # outage of this policy must not block every pod in the cluster.
+# Exception: the standalone maku-bridge deployment in agent-system projects
+# `room-broker-bridge` to authenticate to the broker's external bridge endpoint.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -59,10 +61,14 @@ spec:
         !has(object.spec.volumes) || object.spec.volumes.all(v,
           !has(v.projected) || !has(v.projected.sources) || v.projected.sources.all(s,
             !has(s.serviceAccountToken) || !has(s.serviceAccountToken.audience) ||
+            (object.metadata.namespace == 'agent-system' &&
+              has(object.spec.serviceAccountName) &&
+              object.spec.serviceAccountName == 'maku-bridge' &&
+              s.serviceAccountToken.audience == 'room-broker-bridge') ||
             !(s.serviceAccountToken.audience.startsWith('agent-router.') ||
               s.serviceAccountToken.audience.startsWith('octo-sts/') ||
               s.serviceAccountToken.audience.startsWith('room-broker'))))
-      message: "audiences agent-router.*, octo-sts/* and room-broker* are reserved for namespace agents"
+      message: "audiences agent-router.*, octo-sts/* and room-broker* are reserved for namespace agents (except room-broker-bridge for agent-system/maku-bridge)"
 ---
 # The TokenRequest API mints the same audiences with no pod: `kubectl create token
 # --audience`, or ESO's cluster-wide serviceaccounts/token grant driven by any
@@ -71,6 +77,7 @@ spec:
 # Ignore, as above. Kyverno's own webhook config already drops kube-system and its
 # own namespace (security) for both rules. No background scan: a TokenRequest is
 # never stored.
+# Exception: kubelet mints `room-broker-bridge` for agent-system/maku-bridge.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -96,8 +103,10 @@ spec:
     - expression: >-
         !has(object.spec) || !has(object.spec.audiences) ||
         !object.spec.audiences.exists(a,
-          a.startsWith('agent-router.') || a.startsWith('octo-sts/') || a.startsWith('room-broker'))
-      message: "audiences agent-router.*, octo-sts/* and room-broker* are minted only for ServiceAccounts in namespace agents"
+          a.startsWith('agent-router.') || a.startsWith('octo-sts/') ||
+          (a.startsWith('room-broker') &&
+            !(request.namespace == 'agent-system' && request.name == 'maku-bridge' && a == 'room-broker-bridge')))
+      message: "audiences agent-router.*, octo-sts/* and room-broker* are minted only for ServiceAccounts in namespace agents (except room-broker-bridge for agent-system/maku-bridge)"
 ---
 # Ruling TV: the compensation for the factory's unbounded ledger RBAC. A ledger is date-named
 # (R50), so resourceNames cannot bound it and agent-factory holds get,list,create,update,delete on

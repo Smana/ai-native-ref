@@ -23,7 +23,7 @@ network, secrets and telemetry. This page lists what the host decides. For the p
 | **Model gateway** | `agentgateway`, one listener per data class, token budgets | `infrastructure/base/agent-gateway/model-gateway/` |
 | **Tool gateway** | `agentgateway`, read-only cluster tools for triager runs | `infrastructure/base/agent-gateway/` |
 | **Secrets** | A dedicated OpenBao `agents` mount | `security/base/agent-secrets/` |
-| **Sandbox runtime** | gVisor on spot `agents-gvisor` pools, default-deny Cilium egress | `infrastructure/base/runtimeclass-gvisor/`, `infrastructure/base/room-broker/helmrelease.yaml` |
+| **Sandbox runtime** | Agent Substrate (`gVisor` + `microvm`) on dedicated spot pools, default-deny Cilium egress | `infrastructure/base/runtimeclass-gvisor/`, `infrastructure/base/room-broker/helmrelease.yaml` |
 | **Observability** | Maku's dashboards and alerts on the shared Victoria stack | `observability/base/agent-platform/` |
 
 The two gateways have their own page: [Model and tool gateways]({{< relref "/docs/maku-deployment/gateways.md" >}}).

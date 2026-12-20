@@ -176,7 +176,8 @@ def check_two_channels_render_in_their_orders():
         check(f"{broker}: the repositories are the sorted union", hooks["slack-app"]["repositories"] == union)
         check(f"{broker}: the events are the notify union in declaration order, then ALWAYS_SUBSCRIBED",
               hooks["slack-app"]["events"]
-              == ["room.merged", "room.pr_opened", "room.ended", "room.approval_closed", "room.reverted"])
+              == ["room.merged", "room.pr_opened", "room.ended", "room.approval_closed", "room.reverted",
+                  "room.team_comment", "project.updated"])
         check(f"{broker}: another subscriber is untouched", hooks["ci"]["repositories"] == ["acme/shop"]
               and hooks["ci"]["events"] == ["room.merged"])
     shutil.rmtree(root)
@@ -262,7 +263,7 @@ def test_notify_is_optional():
 
 def test_broker_events_keep_merged_and_reverted():
     default_notify = ["room.task_triaged", "room.waiting_for_human", "room.pr_opened", "room.ended"]
-    always = ["room.merged", "room.reverted"]
+    always = ["room.merged", "room.reverted", "room.team_comment", "project.updated"]
     check("test_broker_events_keep_merged_and_reverted: DEFAULT_NOTIFY constant",
           getattr(gen, "DEFAULT_NOTIFY", None) == default_notify)
     check("test_broker_events_keep_merged_and_reverted: ALWAYS_SUBSCRIBED constant",
@@ -292,7 +293,8 @@ def test_broker_events_keep_merged_and_reverted():
     for broker in gen.BROKER:
         hooks = {w["name"]: w for w in yaml.safe_load((root / broker).read_text())["webhooks"]}
         check(f"test_broker_events_keep_merged_and_reverted (explicit, {broker}): events keep merged and reverted",
-              hooks["slack-app"]["events"] == ["room.pr_opened", "room.ended", "room.merged", "room.reverted"])
+              hooks["slack-app"]["events"] == ["room.pr_opened", "room.ended", "room.merged", "room.reverted",
+                                               "room.team_comment", "project.updated"])
     shutil.rmtree(root)
 
 

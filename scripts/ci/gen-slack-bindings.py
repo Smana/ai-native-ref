@@ -63,10 +63,11 @@ MIN_COST = 0.01
 EVENTS = ("room.task_triaged", "room.run_started", "room.waiting_for_human", "room.pr_opened",
           "room.verdict_posted", "room.merged", "room.reverted", "room.budget_reached", "room.ended",
           "room.approval_closed")
-# Maku's four default Slack notifications (UX8), and the two transitions the broker must keep sending so
-# the thread's end line can be edited in place even when no channel lists them in `notify` (UX7).
+# Maku's four default Slack notifications (UX8), plus the transitions the broker must keep sending so
+# the thread's end line can be edited in place (UX7), Web/CLI team comments mirror back to bound Slack
+# threads, and project cards update even when no channel lists them in `notify`.
 DEFAULT_NOTIFY = ["room.task_triaged", "room.waiting_for_human", "room.pr_opened", "room.ended"]
-ALWAYS_SUBSCRIBED = ["room.merged", "room.reverted"]
+ALWAYS_SUBSCRIBED = ["room.merged", "room.reverted", "room.team_comment", "project.updated"]
 INTENT_ACTIONS = ("stop", "retry", "answer")
 CHANNEL_KEYS = {"repositories", "maxCostUSD"}
 OPTIONAL_KEYS = {"approvals", "intentActions", "notify"}

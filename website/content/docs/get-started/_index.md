@@ -19,7 +19,7 @@ has two halves in one signed GitOps artifact:
 - **Maku on Cloud Native Ref** deploys [Maku](https://maku.build/), the open-source software factory
   (`agent-platform`), wired to the host's ZITADEL, CloudNativePG, Cilium, OpenBao and Victoria stack.
 
-![The AI Platform in one view: developers and coding clients reach ai-gateway over the tailnet to vLLM models on L4 GPUs scaled by KEDA; Maku runs OpenCode agents in gVisor sandboxes that reach models and cluster tools through the agent gateways, watched in rooms. Both halves report to the Victoria stack](/images/diagrams/ai-platform-1.svg)
+![The AI Platform in one view: developers and coding clients reach ai-gateway over the tailnet to vLLM models on L4 GPUs scaled by KEDA; Maku runs OpenCode agents in Agent Substrate sandboxes (gVisor and microVM) that reach models and cluster tools through the agent gateways, watched in rooms. Both halves report to the Victoria stack](/images/diagrams/ai-platform-1.svg)
 
 *Source: [`docs/architecture/ai-platform.drawio`](https://github.com/Smana/ai-native-ref/blob/main/docs/architecture/ai-platform.drawio), page 1.*
 

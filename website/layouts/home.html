@@ -34,7 +34,7 @@
           </div>
           <div class="anr-diagram-stage">
             <img src="{{ "images/diagrams/ai-platform-1.svg" | relURL }}"
-                 alt="The AI Platform in one view: developers and coding clients reach ai-gateway over the tailnet to vLLM models on L4 GPUs scaled by KEDA; Maku runs OpenCode agents in gVisor sandboxes that call frontier models and cluster tools through the agent gateways, watched in rooms on maku-broker. Both halves report to the Victoria stack and Grafana."
+                 alt="The AI Platform in one view: developers and coding clients reach ai-gateway over the tailnet to vLLM models on L4 GPUs scaled by KEDA; Maku runs OpenCode agents in Agent Substrate sandboxes (gVisor and microVM) that call frontier models and cluster tools through the agent gateways, watched in rooms on maku-broker. Both halves report to the Victoria stack and Grafana."
                  data-zoomable />
           </div>
           <figcaption>Serving (<code>ai-gateway</code> + <code>llm-platform</code>) and Maku (<code>agent-platform</code>) sharing one Cloud Native Reference observability stack.</figcaption>
@@ -89,10 +89,10 @@
               <h3>Maku on Cloud Native Reference</h3>
             </div>
             <p>
-              The production GitOps reference wiring of <a href="https://maku.build/">Maku</a> on AWS EKS and GCP GKE: digest-pinned Helm charts bound to ZITADEL OIDC, CloudNativePG 3-role RLS, Cilium FQDN egress, OpenBao secrets, gVisor node pools, and Victoria observability.
+              The production GitOps reference wiring of <a href="https://maku.build/">Maku</a> on AWS EKS and GCP GKE: digest-pinned Helm charts bound to ZITADEL OIDC, CloudNativePG 3-role RLS, Cilium FQDN egress, OpenBao secrets, Agent Substrate sandboxes (gVisor + microVM), and Victoria observability.
             </p>
             <ul class="anr-pillar-list">
-              <li>Single-owner fence across <code>gcp-0</code> (active) and <code>aws-0</code> (standby)</li>
+              <li>Single-owner fence across <code>aws-0</code> (active) and <code>gcp-0</code> (standby)</li>
               <li>GitOps-managed merge policies, upkeep routines, and kill switch</li>
               <li>Live validation runbooks &amp; measured spend snapshots</li>
             </ul>
@@ -129,8 +129,8 @@
               </tr>
               <tr>
                 <th scope="row"><code>agent-platform</code></th>
-                <td>Maku {{ site.Params.makuVersion }} (<code>maku-broker</code>, <code>maku-factory</code>, <code>maku-slack</code>), gVisor, model and tool gateways on <code>agentgateway</code>, merge policies, alerts</td>
-                <td>Active on <code>gcp-0</code>, standby on <code>aws-0</code></td>
+                <td>Maku {{ site.Params.makuVersion }} (<code>maku-broker</code>, <code>maku-factory</code>, <code>maku-slack</code>), Agent Substrate (<code>gVisor</code> + <code>microvm</code>), model and tool gateways on <code>agentgateway</code>, merge policies, alerts</td>
+                <td>Active on <code>aws-0</code>, standby on <code>gcp-0</code></td>
                 <td><a href="{{ "docs/maku-deployment/" | relURL }}">Maku on CNR →</a></td>
               </tr>
             </tbody>
@@ -190,7 +190,7 @@ spec:
             <div class="anr-info-card">
               <h3>Live reference posture</h3>
               <dl class="anr-kv">
-                <div><dt>Active cluster</dt><dd><code>gcp-0</code> (<code>aws-0</code> warm standby)</dd></div>
+                <div><dt>Active cluster</dt><dd><code>aws-0</code> (<code>gcp-0</code> warm standby)</dd></div>
                 <div><dt>Pinned Maku</dt><dd><code>{{ site.Params.makuVersion }}</code> (digest-pinned)</dd></div>
                 <div><dt>Architecture records</dt><dd><a href="{{ "docs/decisions/" | relURL }}">7 serving &amp; host ADRs →</a></dd></div>
                 <div><dt>Validation evidence</dt><dd><a href="{{ "docs/status/" | relURL }}">Live status &amp; runbooks →</a></dd></div>

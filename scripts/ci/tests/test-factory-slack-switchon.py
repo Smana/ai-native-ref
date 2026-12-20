@@ -108,7 +108,7 @@ def check_cloud(cloud):
         hook["network"] == "cluster"
         and hook["url"].startswith(f"http://{service['metadata']['name']}.{service['metadata']['namespace']}.svc.cluster.local:")
         and int(hook["url"].split(":")[-1].split("/")[0]) in ports and hook["url"].endswith("/webhooks")
-        and all(e.startswith("room.") for e in hook["events"]))
+        and all(e.startswith(("room.", "project.")) for e in hook["events"]))
     checks[f"{cloud}: the webhook key file is the one the broker's whole-Secret mount holds"] = bool(hook) and hook[
         "secretFile"].startswith("/etc/room-broker/webhooks/slack-app/")
 

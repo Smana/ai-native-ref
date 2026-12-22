@@ -17,4 +17,22 @@ spec:
     requiredChecks: [check, analyze, harness-test]
     verifyChecks: [check, analyze, harness-test]
     leakScanCheck: check
-  # No binding: catalog policies run in shadow, so every merge stays a maintainer's.
+  # Both in shadow: every merge stays a maintainer's. The bindings exist for their protected paths, which
+  # hold for the whole repository: a pull request that touches one is merged by hand, approved or not. They
+  # are the code the merge gate, the budgets and the credentials rest on. Bind any other policy with them.
+  mergePolicies:
+    - name: docs-links
+      mode: shadow
+      protectedFiles: &maku-gate-paths
+        - '^internal/factory/(reconciler|mergepolicy|filefence|semverdiff|decision|evidence|promote|fence|config)/'
+        - '^internal/factory/(minter|ledger|meter|killswitch)/'
+        - '^internal/(authn|github|httpx|tlsreload|redact|store)/'
+        - '^api/'
+        - '^charts/'
+        - '^(hack|images|scripts)/'
+        - '^(go\.(mod|sum)|taskfile\.yaml|mise\.toml)$'
+        - '(^|/)(package-lock\.json|requirements\.txt)$'
+        - '^website/data/record(-sources)?\.json$'
+    - name: docs
+      mode: shadow
+      protectedFiles: *maku-gate-paths

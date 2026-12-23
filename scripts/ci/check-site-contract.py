@@ -40,7 +40,11 @@ reader_first = _load_reader_first()
 
 HUGO_CONFIG = pathlib.PurePosixPath("website/hugo.yaml")
 HELM_VALUES = pathlib.PurePosixPath("tooling/base/agent-factory/helm-values-configmap.yaml")
-FENCE_FILE = pathlib.PurePosixPath(".github/agent-factory.yaml")
+FENCE_FILES = (
+    pathlib.PurePosixPath(".github/maku.yaml"),
+    pathlib.PurePosixPath(".github/agent-factory.yaml"),
+)
+FENCE_FILE = FENCE_FILES[1]
 STATUS_PAGE = pathlib.PurePosixPath("website/content/docs/status.md")
 
 CEILINGS: dict[str, int | None] = {
@@ -133,12 +137,17 @@ def check_pin(root: pathlib.Path) -> list[str]:
 
 
 def check_active_cluster(root: pathlib.Path) -> list[str]:
-    fence_path = root / FENCE_FILE
-    if not fence_path.is_file():
+    present = [rel for rel in FENCE_FILES if (root / rel).is_file()]
+    if not present:
         return []
+    if len(present) > 1:
+        names = ", ".join(str(p) for p in present)
+        return [f"{present[0]}:1: active cluster: both fence files present ({names})"]
+    fence_rel = present[0]
+    fence_path = root / fence_rel
     m = FENCE_RE.search(fence_path.read_text(encoding="utf-8"))
     if not m:
-        return [f"{FENCE_FILE}:1: active cluster: no factory found"]
+        return [f"{fence_rel}:1: active cluster: no factory found"]
     want = m.group(1)
 
     status_path = root / STATUS_PAGE

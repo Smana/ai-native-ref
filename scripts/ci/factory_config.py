@@ -75,7 +75,7 @@ CATALOG_ROUTINES = {
         "workflow": "quick", "dataClass": "public", "cooldown": "24h",
         "maxCostUSD": 1, "maxOpenPRs": 1, "breaker": _ROUTINE_BREAKER,
         "probe": {"kind": "dead-links", "maxFindings": 10, "requireConsecutive": 2},
-        "protectedPaths": [r"^\.github/agent-factory/"], "requires": ["oracleClass"],
+        "protectedPaths": [r"^\.github/agent-factory/", r"^\.github/maku/"], "requires": ["oracleClass"],
         "defaultPrompt": "Fix the dead external links listed below, updating or removing broken URLs while keeping documentation accurate. If no links can be verified or fixed cleanly, make no changes.",
     },
     "doc-drift": {
@@ -83,7 +83,7 @@ CATALOG_ROUTINES = {
         "workflow": "standard", "dataClass": "public", "cooldown": "24h",
         "maxCostUSD": 2, "maxOpenPRs": 1, "breaker": _ROUTINE_BREAKER,
         "probe": {"kind": "none"},
-        "protectedPaths": [r"^\.github/agent-factory/"],
+        "protectedPaths": [r"^\.github/agent-factory/", r"^\.github/maku/"],
         "defaultPrompt": "Audit recent changes against the repository documentation and update stale references, flags, examples, or instructions in small, focused edits. If documentation is already accurate, make no changes and finish without opening a pull request.",
     },
 }

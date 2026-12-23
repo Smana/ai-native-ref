@@ -97,9 +97,13 @@ spec:
     # Shadow since the gcp-0 session of 2026-10-27 (runbook 16): adopted, judged, never merged by the factory.
     - name: deps-patch
       mode: shadow
+      proofCheck: "Rendered proof 🔏"
+      proofWorkflow: .github/workflows/rendered-proof.yaml
       allowedFiles: ['^(apps|flux|infrastructure|observability|security|tooling)/.+\.ya?ml$']
       protectedFiles: *host-gate-paths
     - name: deps-minor
       mode: shadow
+      proofCheck: "Rendered proof 🔏"
+      proofWorkflow: .github/workflows/rendered-proof.yaml
       allowedFiles: ['^(apps|flux|infrastructure|observability|security|tooling)/.+\.ya?ml$']
       protectedFiles: *host-gate-paths

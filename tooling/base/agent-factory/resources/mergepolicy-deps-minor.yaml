@@ -1,7 +1,8 @@
 # A class definition (Maku reusable merge policies, B1): the object's name is the class name, and a
 # Repository binds it under spec.mergePolicies with its own mode and parameters. Read live; a
 # refused edit keeps the last accepted generation serving every consumer.
-# M2 (a): Renovate's minors observed in shadow at no cost; semver-minor never goes live.
+# M2 (a): Renovate's minors observed in shadow at no cost. semver-minor can go live only with the
+# rendered proof below, and stays in shadow until the owner promotes it.
 apiVersion: maku.ogenki.io/v1alpha1
 kind: MergePolicy
 metadata:
@@ -10,6 +11,9 @@ metadata:
 spec:
   author: {adopt: {logins: ["renovate[bot]"], branches: ['^renovate/']}}
   diffShape: semver-minor
+  # What Flux would deploy, rendered before and after: only versions may change. The job and its
+  # workflow file are the repository's (proofCheck and proofWorkflow on the binding).
+  proof: {kind: rendered, allow: versions}
   protectedFiles:
     - '^security/base/zitadel/'
     - '^security/(aws|gcp)-0/zitadel/'

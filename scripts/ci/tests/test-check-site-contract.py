@@ -32,7 +32,7 @@ def check(name, condition, detail=""):
         FAILURES.append(name)
 
 
-def tree(*, hugo=None, values=None, fence=None, status=None, pages=None):
+def tree(*, hugo=None, values=None, fence=None, fence_path=".github/agent-factory.yaml", extra_files=None, status=None, pages=None):
     STATE.clear()
     files = {}
     if hugo is not None:
@@ -40,7 +40,9 @@ def tree(*, hugo=None, values=None, fence=None, status=None, pages=None):
     if values is not None:
         files["tooling/base/agent-factory/helm-values-configmap.yaml"] = values
     if fence is not None:
-        files[".github/agent-factory.yaml"] = fence
+        files[fence_path] = fence
+    if extra_files:
+        files.update(extra_files)
     if status is not None:
         files["website/content/docs/status.md"] = status
     if pages:
@@ -101,6 +103,18 @@ check("mismatched Active line in body fails", "active cluster: aws-0 != gcp-0" i
 tree(fence="factory: gcp-0\n", status="---\nactiveCluster: gcp-0\n---\n\nActive: `gcp-0`\n")
 out = run()
 check("matching activeCluster and Active line pass", "active cluster" not in out and STATE["code"] == 0, out)
+
+tree(fence="factory: gcp-0\n", fence_path=".github/maku.yaml", status="---\nactiveCluster: gcp-0\n---\n\nActive: `gcp-0`\n")
+out = run()
+check(".github/maku.yaml matching activeCluster passes", "active cluster" not in out and STATE["code"] == 0, out)
+
+tree(fence="factory: aws-0\n", fence_path=".github/maku.yaml", status="---\nactiveCluster: gcp-0\n---\n")
+out = run()
+check(".github/maku.yaml mismatched activeCluster fails", "active cluster: gcp-0 != aws-0" in out and STATE["code"] == 1, out)
+
+tree(fence="factory: gcp-0\n", extra_files={".github/maku.yaml": "factory: gcp-0\n"}, status="---\nactiveCluster: gcp-0\n---\n")
+out = run()
+check("both fence files present fails", "both fence files present" in out and STATE["code"] == 1, out)
 
 print("product name and Maku version rules")
 page("use/x.md", "The Agent Factory opened a pull request.\n")

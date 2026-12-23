@@ -15,7 +15,7 @@ import pathlib
 import sys
 
 OWN = pathlib.Path.cwd()
-NOTES = OWN / ".github/agent-factory/steering"
+NOTE_DIRS = (OWN / ".github/maku/steering", OWN / ".github/agent-factory/steering")
 sys.path.insert(0, str(OWN / "scripts/ci"))
 import factory_config  # noqa: E402  the values file with the Factory, Repository and MergePolicy objects over it
 MAX_BYTES, MAX_MODULES, VERIFY = 2048, 3, "## Verify"
@@ -103,7 +103,8 @@ if acceptance_line(DOCS.encode()):
     fails.append("the docs note trips the Acceptance rule")
 
 known = classes()
-for note in sorted(NOTES.glob("*.md")) if NOTES.is_dir() else []:
+found_notes = [note for d in NOTE_DIRS if d.is_dir() for note in sorted(d.glob("*.md"))]
+for note in found_notes:
     if why := validate(note.read_bytes()):
         fails.append(f"{note.relative_to(OWN)}: {why}")
     if why := acceptance_line(note.read_bytes()):
@@ -114,4 +115,4 @@ for note in sorted(NOTES.glob("*.md")) if NOTES.is_dir() else []:
 if fails:
     print("\n".join(fails))
     sys.exit(1)
-print(f"ok: {len(list(NOTES.glob('*.md'))) if NOTES.is_dir() else 0} note(s), {len(CASES) + 2} rule cases")
+print(f"ok: {len(found_notes)} note(s), {len(CASES) + 2} rule cases")

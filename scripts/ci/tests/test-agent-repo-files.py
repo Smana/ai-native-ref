@@ -16,7 +16,7 @@ import yaml
 
 OWN = pathlib.Path.cwd()
 SENTINELS = [
-    ".policy.yml", ".github/agent-factory.yaml", ".github/chainguard/agent-implementer.sts.yaml",
+    ".policy.yml", ".github/agent-factory.yaml", ".github/maku.yaml", ".github/chainguard/agent-implementer.sts.yaml",
     ".github/workflows/ci.yaml", "AGENTS.md", ".claude/settings.json", ".agents/skills/x",
     "clusters/aws-0-agent-platform/kustomization.yaml", "flux/sources/ocirepo-agent-factory.yaml",
     "tooling/base/agent-factory/helm-values-configmap.yaml",
@@ -31,13 +31,16 @@ fails = []
 if trust := sorted(p.name for p in (OWN / ".github/chainguard").glob("*.sts.yaml")):
     fails.append(f"octo-sts trust policies are retired, found {trust}")
 
-fence = OWN / ".github/agent-factory.yaml"
+fences = [p for p in (OWN / ".github/maku.yaml", OWN / ".github/agent-factory.yaml") if p.is_file()]
 status = OWN / "website/content/docs/status.md"
 active = (yaml.safe_load(status.read_text().split("---")[1]) or {}).get("activeCluster") if status.is_file() else None
 if active not in ("aws-0", "gcp-0"):
     fails.append(f"website/content/docs/status.md: activeCluster must be aws-0 or gcp-0, got {active!r}")
-elif not fence.is_file() or (yaml.safe_load(fence.read_text()) or {}) != {"factory": active}:
-    fails.append(f".github/agent-factory.yaml: must be exactly `factory: {active}` (the status page's activeCluster)")
+elif len(fences) > 1:
+    fails.append("both .github/maku.yaml and .github/agent-factory.yaml exist; keep only one")
+elif len(fences) != 1 or (yaml.safe_load(fences[0].read_text()) or {}) != {"factory": active}:
+    name = str(fences[0].relative_to(OWN)) if fences else ".github/maku.yaml (or .github/agent-factory.yaml)"
+    fails.append(f"{name}: must be exactly `factory: {active}` (the status page's activeCluster)")
 
 sys.path.insert(0, str(OWN / "scripts/ci"))
 import factory_config  # the values file with the Factory, Repository and MergePolicy objects over it

@@ -8,8 +8,10 @@ resources:
   # aws-vertex-federation design): the proxy's AWS identity, its Google credential, and the
   # sidecar's one egress.
   - epi.yaml
+  - externalsecret-openai.yaml
   - gcp-credentials.yaml
   - network-policy-aws-creds.yaml
+  - provider-keys-openai.yaml
 
 # The aws-creds sidecar's code. No name hash: the HelmRelease names it, and kustomize does not
 # rewrite names inside Helm values. A change to server.py rolls the proxy only with the next
@@ -26,3 +28,5 @@ patches:
   # Gemini on Vertex AI: the vertex provider, its two public aliases and their prices, the
   # external credential and the aws-creds sidecar.
   - path: helmrelease-vertex.yaml
+  # OpenAI Responses API for opt-in Codex harness (Piece 6a Task 16).
+  - path: helmrelease-openai.yaml

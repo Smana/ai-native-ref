@@ -1,0 +1,32 @@
+# Enables the opt-in Codex harness on aws-0 (Piece 6a Task 16).
+# Merged last over agent-factory-helm-values and agent-factory-helm-values-sponsored.
+# defaults.harness stays opencode; nothing runs on Codex without harness:codex (or evaluation).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
+  name: agent-factory-helm-values-codex
+  namespace: agent-system
+data:
+  values.yaml: |
+    maku-factory:
+      config:
+        runs:
+          harnesses: [openhands, opencode, codex]
+          aliasPresets:
+            public:
+              agent-default: zai
+              tier-light: zai
+              tier-standard: openai
+              tier-frontier: zai
+              kimi-frontier: moonshot
+              mistral-standard: mistral
+              mistral-light: mistral
+              gemini-standard: vertex
+              gemini-light: vertex
+            internal:
+              agent-default: anthropic
+              tier-light: anthropic
+              tier-standard: anthropic
+              tier-frontier: anthropic

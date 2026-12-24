@@ -42,6 +42,7 @@ ANTHROPIC = "https://platform.claude.com/docs/en/about-claude/pricing"
 KIMI = "https://platform.kimi.ai/docs/pricing/chat"
 MISTRAL = "https://mistral.ai/pricing"
 VERTEX = "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+OPENAI = "https://openai.com/api/pricing/"
 
 # Each meter.prices row's key in each catalog, and the provider page a human confirms it on (the
 # row's `source` replaces `page` once rows carry one). genai-prices and models.dev keys are
@@ -74,6 +75,8 @@ MAPPING = {
                       "models.dev": "google-vertex/gemini-4-neon"},
     "gemini-4-hydrogen": {"page": VERTEX, "genai-prices": "google/gemini-4-hydrogen",
                           "LiteLLM": "vertex_ai/gemini-4-hydrogen", "models.dev": "google-vertex/gemini-4-hydrogen"},
+    "gpt-5.3-codex": {"page": OPENAI, "genai-prices": "openai/gpt-5.3-codex",
+                      "LiteLLM": "gpt-5.3-codex", "models.dev": "openai/gpt-5.3-codex"},
 }
 # Rows a catalog does not list, checked 2026-10-22. No finding while the key stays absent; the
 # night it appears, one, so the entry is dropped here and the row compared.

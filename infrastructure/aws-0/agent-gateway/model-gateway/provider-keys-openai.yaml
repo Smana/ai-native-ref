@@ -1,0 +1,46 @@
+# Grants model-gateway-keys read on agents-openai-api-key alone and copies it into agent-gateway
+# through the existing agent-system-provider-keys SecretStore.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: model-gateway-openai-key
+  namespace: agent-system
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - agents-openai-api-key
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: model-gateway-openai-key
+  namespace: agent-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: model-gateway-openai-key
+subjects:
+  - kind: ServiceAccount
+    name: model-gateway-keys
+    namespace: agent-gateway
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: agents-openai-api-key
+  namespace: agent-gateway
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: SecretStore
+    name: agent-system-provider-keys
+  target:
+    name: agents-openai-api-key
+    creationPolicy: Owner
+  data:
+    - secretKey: apiKey  # pragma: allowlist secret
+      remoteRef:
+        key: agents-openai-api-key
+        property: apiKey  # pragma: allowlist secret

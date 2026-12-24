@@ -6,6 +6,7 @@ kind: Kustomization
 resources:
   - ../../base/agent-factory
   - helm-values-sponsored.yaml
+  - helm-values-codex.yaml
   - externalsecret-sponsored.yaml
 
 patches:
@@ -21,3 +22,8 @@ patches:
         value:
           kind: ConfigMap
           name: agent-factory-helm-values-sponsored
+      - op: add
+        path: /spec/valuesFrom/-
+        value:
+          kind: ConfigMap
+          name: agent-factory-helm-values-codex

@@ -47,7 +47,7 @@ PARAMETERS = pathlib.PurePosixPath("infrastructure/base/agent-gateway/parameters
 CATALOG_NAMESPACE = "agent-gateway"
 # The provider key agentgateway looks a model up under, by the model name's family.
 PROVIDERS = (("claude-", "anthropic"), ("glm-", "zai"), ("k3.", "moonshot"), ("kimi-", "moonshot"), ("mistral-", "mistral"),
-             ("gemini-", "gcp.vertex_ai"))
+             ("gemini-", "gcp.vertex_ai"), ("gpt-", "openai"))
 CATALOG_FIELDS = ("input", "output", "cacheRead", "cacheWrite")
 GROUP = "llm-gateway-prices"
 INTERVAL = "5m"

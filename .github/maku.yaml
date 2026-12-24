@@ -1,2 +1,7 @@
 # Names the agent factory that may act on this repository (ownership fence); the status page's activeCluster must equal this value.
 factory: aws-0
+capabilities:
+  - aws0-eks-logs-v1
+  - aws0-rds-smoke-v1
+  - aws0-rds-reviewed-v1
+  - aws0-plan-staging-v1

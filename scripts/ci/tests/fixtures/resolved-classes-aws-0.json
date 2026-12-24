@@ -272,6 +272,12 @@
           ]
         }
       },
+      "proof": {
+        "kind": "rendered",
+        "check": "Rendered proof 🔏",
+        "workflow": ".github/workflows/rendered-proof.yaml",
+        "allow": "versions"
+      },
       "releaseAgeCheck": "renovate/stability-days"
     },
     "deps-patch": {
@@ -336,6 +342,12 @@
             "^renovate/"
           ]
         }
+      },
+      "proof": {
+        "kind": "rendered",
+        "check": "Rendered proof 🔏",
+        "workflow": ".github/workflows/rendered-proof.yaml",
+        "allow": "versions"
       },
       "releaseAgeCheck": "renovate/stability-days"
     },

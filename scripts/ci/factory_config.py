@@ -216,6 +216,9 @@ def resolve(policy, binding, merge, guardrails=None, name=None, defaults=True):
                 cl[k] = binding[k]
     if binding.get("oracleWorkflow") and cl.get("oracle") is not None:
         cl["oracle"] = {**cl["oracle"], "workflow": binding["oracleWorkflow"]}
+    for param, key in (("proofCheck", "check"), ("proofWorkflow", "workflow")):
+        if binding.get(param) and cl.get("proof") is not None:
+            cl["proof"] = {**cl["proof"], key: binding[param]}
     for k in ADDITIVE:
         items = list(cl.get(k) or [])
         items += [x for x in binding.get(k) or [] if x not in items]

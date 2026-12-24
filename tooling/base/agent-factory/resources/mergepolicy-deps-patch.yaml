@@ -12,6 +12,9 @@ metadata:
 spec:
   author: {adopt: {logins: ["renovate[bot]"], branches: ['^renovate/']}}
   diffShape: semver-patch
+  # What Flux would deploy, rendered before and after: only versions may change. The job and its
+  # workflow file are the repository's (proofCheck and proofWorkflow on the binding).
+  proof: {kind: rendered, allow: versions}
   protectedFiles:
     - '^security/base/zitadel/'
     - '^security/(aws|gcp)-0/zitadel/'

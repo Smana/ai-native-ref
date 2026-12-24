@@ -154,7 +154,7 @@ UNTYPED_ROUTES = {"Detect", "Passthrough"}
 ROUTE_KINDS = ("HTTPRoute", "GRPCRoute")
 # ADR-0054: the listeners each provider may serve.
 PROVIDER_LISTENERS = {"Z.ai": {"public"}, "Anthropic": {"internal"}, "Moonshot": {"public"}, "Mistral": {"public"},
-                      "Google": {"public"}}
+                      "Google": {"public"}, "OpenAI": {"public"}}
 # The providers agentgateway has no built-in for: each uses provider.custom, and its providerOverride is the
 # catalog key agent-model-catalog prices it under (gen-prices.py PROVIDERS) and the series' provider label.
 CUSTOM_PROVIDERS = {"Z.ai": "zai", "Moonshot": "moonshot", "Mistral": "mistral"}
@@ -443,10 +443,14 @@ def is_google(backend):
         or _host_or_name(backend, ("generativelanguage.googleapis.com",), "gemini")
 
 
+def is_openai(backend):
+    return any("openai" in p or str(p.get("host", "")).endswith("openai.com") for p in providers(backend))
+
+
 def provider_name(backend):
     return ("Z.ai" if is_zai(backend) else "Anthropic" if is_anthropic(backend)
             else "Moonshot" if is_moonshot(backend) else "Mistral" if is_mistral(backend)
-            else "Google" if is_google(backend) else None)
+            else "Google" if is_google(backend) else "OpenAI" if is_openai(backend) else None)
 
 
 def check_gateway(objs):

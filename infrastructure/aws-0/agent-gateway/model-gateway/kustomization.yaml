@@ -8,8 +8,10 @@ resources:
   # aws-vertex-federation design): the proxy's AWS identity, its Google credential, and the
   # sidecar's one egress.
   - epi.yaml
+  - externalsecret-openai.yaml
   - gcp-credentials.yaml
   - network-policy-aws-creds.yaml
+  - provider-keys-openai.yaml
 
 # The aws-creds sidecar's code. No name hash: the HelmRelease names it, and kustomize does not
 # rewrite names inside Helm values. A change to server.py rolls the proxy only with the next
@@ -26,3 +28,17 @@ patches:
   # Gemini on Vertex AI: the vertex provider, its two public aliases and their prices, the
   # external credential and the aws-creds sidecar.
   - path: helmrelease-vertex.yaml
+  # OpenAI Responses API for opt-in Codex harness (Piece 6a Task 16).
+  - path: helmrelease-openai.yaml
+  # tier-standard moves from glm-5.3-flashx to gpt-5.3-codex on aws-0; maku-gateway refuses
+  # a modelCatalog.prices entry that no alias or client serves.
+  - target:
+      group: helm.toolkit.fluxcd.io
+      kind: HelmRelease
+      name: model-gateway
+    patch: |-
+      - op: test
+        path: /spec/values/modelCatalog/prices/glm-5.3-flashx/input
+        value: 0.37
+      - op: remove
+        path: /spec/values/modelCatalog/prices/glm-5.3-flashx

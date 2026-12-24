@@ -109,6 +109,17 @@ data:
               }
             }
           }
+        },
+        "openai": {
+          "models": {
+            "gpt-5.3-codex": {
+              "rates": {
+                "input": "1.75",
+                "output": "14.00",
+                "cacheRead": "0.175"
+              }
+            }
+          }
         }
       }
     }

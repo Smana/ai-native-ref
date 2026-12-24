@@ -58,7 +58,9 @@ problems = []
 factory = find(docs(ROOT / "tooling/base/agent-factory/resources/factory.yaml"), "Factory", "${cluster_name}")
 meter = {m: {f: r[f] for f in RATES if f in r} for m, r in factory["spec"]["prices"].items()}
 GEMINI = {"gemini-4-neon", "gemini-4-hydrogen"}
-if values["modelCatalog"]["prices"] != {m: r for m, r in meter.items() if m not in GEMINI}:
+AWS_OPENAI = {"gpt-5.3-codex"}
+OVERLAY_ONLY = GEMINI | AWS_OPENAI
+if values["modelCatalog"]["prices"] != {m: r for m, r in meter.items() if m not in OVERLAY_ONLY}:
     problems.append(f"M1: modelCatalog.prices {values['modelCatalog']['prices']} is not meter.prices' rates {meter}")
 
 # M2, M3
@@ -143,8 +145,11 @@ for cloud, project in (("gcp-0", "${project_id}"), ("aws-0", "${gcp_project_id}"
         problems.append(f"M5: {cloud}'s catalog does not carry meter.prices' Gemini rows")
     gw = released(f"infrastructure/{cloud}/room-broker", "room-broker")["runController"]["model"]["gateway"]
     broker = gw["aliases"]
-    if gw.get("prices") != want_prices:
-        problems.append(f"M5: {cloud}'s runController.model.gateway.prices {gw.get('prices')} is not meter.prices' {want_prices}")
+    want_prices_cloud = dict(want_prices)
+    if cloud == "aws-0":
+        want_prices_cloud["tier-standard"] = harness_rate("gpt-5.3-codex")
+    if gw.get("prices") != want_prices_cloud:
+        problems.append(f"M5: {cloud}'s runController.model.gateway.prices {gw.get('prices')} is not meter.prices' {want_prices_cloud}")
     if not set(gemini) <= set(broker["public"]) or set(gemini) & set(broker["internal"]):
         problems.append(f"M5: {cloud}'s run-controller aliases {broker} must hold the Gemini aliases on public only")
     if not set(gemini) <= set((gw.get("vision") or {}).get("public", [])):

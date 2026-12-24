@@ -42,6 +42,7 @@ DESIGN = {
     "mistral-small-2603": ("0.15", "0.60", "-0.135", "0.00"),
     "gemini-4-neon": ("3.30", "16.50", "-3.135", "0.00"),
     "gemini-4-hydrogen": ("1.65", "8.25", "-1.5675", "0.00"),
+    "gpt-5.3-codex": ("1.75", "14.00", "-1.575", "0.00"),
     "claude-opus-5-5": ("4.00", "20.00", "-3.80", "1.00"),
     "claude-sonnet-5-5": ("2.00", "10.00", "-1.90", "0.50"),
     "claude-haiku-5-5": ("0.50", "2.50", "-0.45", "0.125"),
@@ -124,7 +125,7 @@ print("the rendering (design offline proof 2)")
 with tree() as t:
     got, n = charges_in(t)
     check("four rows per model, in meter.prices' order, at the design's charges",
-          got == DESIGN and list(got) == list(DESIGN) and n == 44, str(got))
+          got == DESIGN and list(got) == list(DESIGN) and n == 48, str(got))
     text = rules(t).read_text()
     check("no glm-5.2 and no llm_gateway:price_usd_per_mtoken",
           "glm-5.2" not in text and "price_usd_per_mtoken" not in text)
@@ -142,14 +143,15 @@ with tree() as t:
           and list(cm["data"]) == ["catalog.json"], str(cm["metadata"]))
     anthropic = cat["providers"]["anthropic"]["models"]
     zai = cat["providers"]["zai"]["models"]
-    check("eleven rows: Anthropic under anthropic, GLM under zai, Kimi under moonshot, Mistral under mistral (the "
-          "providerOverride each backend sets), Gemini under gcp.vertex_ai (agentgateway's native Vertex AI), nothing else",
-          list(cat["providers"]) == ["anthropic", "zai", "moonshot", "mistral", "gcp.vertex_ai"] and list(anthropic) == [
+    check("twelve rows: Anthropic under anthropic, GLM under zai, Kimi under moonshot, Mistral under mistral (the "
+          "providerOverride each backend sets), Gemini under gcp.vertex_ai (agentgateway's native Vertex AI), OpenAI under openai, nothing else",
+          list(cat["providers"]) == ["anthropic", "zai", "moonshot", "mistral", "gcp.vertex_ai", "openai"] and list(anthropic) == [
               "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] and list(zai) == [
               "glm-5.4", "glm-5.3-flashx", "glm-5.3-flash"]
           and list(cat["providers"]["moonshot"]["models"]) == ["k3.1-pro"]
           and list(cat["providers"]["mistral"]["models"]) == ["mistral-medium-2604", "mistral-small-2603"]
-          and list(cat["providers"]["gcp.vertex_ai"]["models"]) == ["gemini-4-neon", "gemini-4-hydrogen"], str(cat))
+          and list(cat["providers"]["gcp.vertex_ai"]["models"]) == ["gemini-4-neon", "gemini-4-hydrogen"]
+          and list(cat["providers"]["openai"]["models"]) == ["gpt-5.3-codex"], str(cat))
     check("the rates are the table's values as strings, USD per million",
           anthropic["claude-opus-5-5"] == {"rates": {"input": "4.00", "output": "20.00", "cacheRead": "0.20", "cacheWrite": "5.00"}}
           and anthropic["claude-haiku-5-5"]["rates"] == {"input": "0.50", "output": "2.50", "cacheRead": "0.05", "cacheWrite": "0.625"},
@@ -242,7 +244,7 @@ with tree() as t:
     got, n = charges_in(t)
     i = before.index("    - name: llm-gateway-budgets")
     check("--write inserts its comment and four rules at the group's end, and nothing else",
-          code == 0 and n == 48 and after[:i] == before[:i] and after[i + 21:] == before[i:]
+          code == 0 and n == 52 and after[:i] == before[:i] and after[i + 21:] == before[i:]
           and after[i] == "        # claude-mythos-5: input 25.00, cacheRead 2.50, cacheWrite 31.25, output 125.00",
           "\n".join(after[i - 1:i + 2]))
     check("its charges", got["claude-mythos-5"] == ("25.00", "125.00", "-22.50", "6.25"), str(got["claude-mythos-5"]))

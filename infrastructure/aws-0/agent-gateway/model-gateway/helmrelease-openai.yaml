@@ -1,0 +1,18 @@
+# OpenAI provider for the opt-in Codex harness (Piece 6a Task 16, aws-0 only).
+# Serves /v1/responses on the public tier-standard alias (unused by default workflows/tiers on aws-0,
+# which use agent-default and gemini-standard). No internal alias uses OpenAI.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: model-gateway
+  namespace: agent-gateway
+spec:
+  values:
+    providers:
+      openai: {preset: openai, existingSecret: agents-openai-api-key, key: apiKey, dataClasses: [public]}  # pragma: allowlist secret
+    aliases:
+      public:
+        tier-standard: {provider: openai, model: gpt-5.3-codex}
+    modelCatalog:
+      prices:
+        gpt-5.3-codex: {input: 1.75, cacheRead: 0.175, output: 14.0}

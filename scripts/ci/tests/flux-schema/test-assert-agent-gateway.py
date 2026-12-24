@@ -1035,7 +1035,10 @@ expect_chart("a vertex backend without the gcp AccessToken auth fails", lambda o
 expect_chart("a vertex backend asking for an IdToken fails", lambda o: add_vertex(o, auth={"gcp": {"type": "IdToken"}}),
              "AG15", "gcp AccessToken")
 expect_chart("a chart backend of an unknown provider fails closed", lambda o: add_vertex(
-    o, provider={"openai": {}}, name="other-llm"), "AG15", "unknown provider")
+    o, provider={"bedrock": {}}, name="other-llm"), "AG15", "unknown provider")
+expect_chart("OpenAI on the internal listener fails", lambda o: add_vertex(
+    o, listener="internal", provider={"openai": {}}, auth={"secretRef": {"name": "agents-openai-api-key", "key": "apiKey"}},
+    name="openai-tier-standard"), "AG15", "reaches OpenAI from internal")
 expect_chart("an unknown provider on the internal listener fails closed too", lambda o: add_vertex(
     o, listener="internal", provider={"custom": {"providerOverride": "x", "formats": [{"type": "Completions", "path": "/v1/chat/completions"}]},
                                        "host": "llm.example.test", "port": 443},

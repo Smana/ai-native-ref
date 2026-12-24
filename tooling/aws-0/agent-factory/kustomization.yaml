@@ -21,9 +21,9 @@ patches:
         path: /spec/valuesFrom/-
         value:
           kind: ConfigMap
-          name: agent-factory-helm-values-sponsored
+          name: agent-factory-helm-values-codex
       - op: add
         path: /spec/valuesFrom/-
         value:
           kind: ConfigMap
-          name: agent-factory-helm-values-codex
+          name: agent-factory-helm-values-sponsored

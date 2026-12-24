@@ -1,5 +1,5 @@
 # Enables the opt-in Codex harness on aws-0 (Piece 6a Task 16).
-# Merged last over agent-factory-helm-values and agent-factory-helm-values-sponsored.
+# Merged after agent-factory-helm-values (before agent-factory-helm-values-sponsored, which stays last).
 # defaults.harness stays opencode; nothing runs on Codex without harness:codex (or evaluation).
 apiVersion: v1
 kind: ConfigMap

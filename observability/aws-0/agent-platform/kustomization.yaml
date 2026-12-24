@@ -5,6 +5,3 @@ kind: Kustomization
 # (GCP parity GP-14). The Flux child for aws-0 points here.
 resources:
   - ../../base/agent-platform
-  - substrate-scrapes.yaml
-  - grafana-dashboard-agent-substrate.yaml
-  - vmrule-substrate.yaml

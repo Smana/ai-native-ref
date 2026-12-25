@@ -1310,7 +1310,7 @@ resource "google_artifact_registry_repository_iam_member" "model_registry_read" 
 
 - [ ] **Step 2: Order the stacks and size the GKE GPU boot disk.**
   - Add `"/opentofu/gcp/model-registry",` to `after` in `opentofu/gcp/gke/init/stack.tm.hcl`: the binding needs the repository to exist.
-  - In `infrastructure/gcp-0/computeclass/gpu-l4.yaml`, add `bootDiskSizeGb: 120` under `spec.priorities[0].storage` (the default 50 GB boot disk risks hitting kubelet's 85% `DiskPressure` threshold once vLLM and a 16.4 GB weights image are unpacked).
+  - In `infrastructure/gcp-0/computeclass/gpu-l4.yaml`, add `spec.priorities[].storage.bootDiskSize: 120` under `spec.priorities[0].storage` (the default 50 GB boot disk risks hitting kubelet's 85% `DiskPressure` threshold once vLLM and a 16.4 GB weights image are unpacked).
 
 - [ ] **Step 3: Write `security/base/epis/kyverno.yaml`**, add `- kyverno.yaml` after `harbor.yaml` in `security/base/epis/kustomization.yaml`, and add `xplane-kyverno` (`namespace: security`) to the explicit `healthChecks:` list in `clusters/aws-0/security/eks-pod-identities.yaml` to prevent fresh-cluster rebuild races.
 

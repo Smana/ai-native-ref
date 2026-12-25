@@ -1283,7 +1283,7 @@ git add -A && git commit -m "docs(serving): describe the one-model platform and 
 
 ### Task 8: OWNER. The gcp-0 session
 
-- [ ] Check the quota `GPUS_ALL_REGIONS` is at least 1, and ensure CNREF's `infrastructure/gcp-0/computeclass/gpu-l4.yaml` sets `bootDiskSizeGb: 120` (and verify `g2-standard-4` allocatable memory fits the claim's 10Gi request / 13Gi limit).
+- [ ] Check the quota `GPUS_ALL_REGIONS` is at least 1, and ensure CNREF's `infrastructure/gcp-0/computeclass/gpu-l4.yaml` sets `spec.priorities[].storage.bootDiskSize: 120` (and verify `g2-standard-4` allocatable memory fits the claim's 10Gi request / 13Gi limit).
 - [ ] Repeat Task 6 without step 1, step 3 (the lab is AWS only), or the OpenWebUI sign-in check in step 7 (OpenWebUI runs on AWS only). Use `cloud.google.com/compute-class=gpu-l4` instead of the Karpenter label for node commands, and read `gke-gcp-0-vars` (not `eks-aws-0-vars`) for the Kyverno admission check.
 - [ ] Record the node's real taints, and correct the `UNVERIFIED` comment in CNREF's `infrastructure/gcp-0/computeclass/gpu-l4.yaml`.
 - [ ] Commit `docs/runbooks/serving/results-gcp-0-<date>.md`, and add GCP's cold start to the demo page. Until then `status.md` says GCP is experimental.

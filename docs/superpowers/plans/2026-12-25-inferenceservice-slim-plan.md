@@ -13,11 +13,11 @@
 ## Global Constraints
 
 - **Repository:** `Smana/crossplane-configuration`, in a git worktree branched from a freshly fetched `origin/main`. Run `mise trust` in it first. Never run a command with `HOME` overridden. Line numbers below are those of `e11ea8e`.
-- **Pull request #75** (`fix/env-dedupe-gpu-quantity`) touches the same files and conflicts with `main` today: part of it already landed through #74. It is rebased and merged first. It makes the GPU quantity a string; if it is closed instead, 1b brings that change anyway. After it merges, line numbers shift by a few lines and the goldens are regenerated, never merged by hand.
+- **Pull request #75** (`fix/env-dedupe-gpu-quantity`) touches the same files and conflicts with `main` today: part of it already landed through #74. It will be rebased and merged first. It makes the GPU quantity a string; if it is closed instead, 1b brings that change anyway, and Task 11 must also drop `GPU_QUANTITY` from `scripts/validate_render.py`. After it merges, line numbers shift by a few lines and the goldens are regenerated, never merged by hand.
 - **Generated files:** never edit `composition-*.yaml` or `tests/golden/*` by hand. Use `task generate` and `python3 scripts/render_check.py --write` (added in Task 1), then read the diff.
 - **`kcl test` is not enough.** The local KCL does not reproduce what function-kcl does to string literals. Only `task render` shows it.
 - **Evidence:** `task check` exits 0, with docker running.
-- **Order:** nothing in 1b is merged before Task 6 prints `PASS`.
+- **Order:** nothing in 1b is merged before Task 6 prints `PASS`. Merging and tagging `v0.10.0` (1b) also waits on Plan 2 Task 1's live `g6.xlarge` cold-pull benchmark passing (within 60 s of S3 streaming), since failure reverts the weights API to bucket streaming.
 - **Commits:** conventional, in English, no trailers.
 - **Owner steps:** merging, tagging and releasing are marked **Owner**. Deleting the k3d cluster is too.
 
@@ -42,7 +42,7 @@
 ### Task 1: test with the functions the host runs
 
 **Files:**
-- Modify: `functions.yaml`, `scripts/render_check.py:120`, `taskfile.yaml:26-31`, `.github/workflows/ci.yaml:12-17,60`
+- Modify: `functions.yaml`, `scripts/render_check.py:99`, `taskfile.yaml:26-31`, `.github/workflows/ci.yaml:12-17,60`
 - Create: `scripts/check_function_pins.py`
 
 **Interfaces:**
@@ -376,10 +376,10 @@ git commit -m "fix(inferenceservice): scale on ratios and drop credentials from 
 **Interfaces:**
 - Produces: the wake query and the shape of the `backend` label, used by `_wakeQuery` in Task 8.
 
-The query to try first is:
+Standalone agentgateway 1.8.1 emitted colon-delimited `backend` labels such as `/llm:model:<name>:<idx>`, while the Kubernetes controller may emit slash-delimited labels (`llm/<name>/...`). The query to try first matches both shapes; Step 5 verifies the exact label from `build/backend-label.json`:
 
 ```promql
-sum(increase(agentgateway_requests_total{backend=~"llm/(<claim>|<claim>-base|<claim>-completions|<adapters>)([/:].*)?"}[2m]))
+sum(increase(agentgateway_requests_total{backend=~"(/?llm[:/](model:)?)(<claim>|<claim>-base|<claim>-completions|<adapters>)([/:].*)?"}[2m]))
 ```
 
 Measured on VictoriaMetrics v1.159.0 with imported samples:
@@ -393,7 +393,7 @@ Measured on VictoriaMetrics v1.159.0 with imported samples:
 | Series first seen at 57 by an empty store, no traffic | 0 | **57** |
 | No series | no result, KEDA reads 0 | same |
 
-`increase` misses only a burst of ten or more first requests, and the next request corrects it. `increase_pure` starts a GPU for nothing when the store is empty, so it is the second choice.
+`increase` misses only a burst of ten or more first requests, and the next request corrects it. `increase_pure` starts a GPU for nothing when the store is empty, so it is the second choice. Note that VictoriaMetrics' `increase` treats an initial sample `< 10` on an empty store as growth from zero and `>= 10` as a pre-existing series: Case 6 uses `kill 1` to verify a persisted-store restart (keeping the pod's `/data` `emptyDir`), while testing an empty store requires `rollout restart` after ensuring `>= 10` prior requests.
 
 - [ ] **Step 1: write the fake model server, `tests/scale-to-zero/fake_vllm.py`**
 
@@ -583,7 +583,7 @@ spec:
     - type: prometheus
       metadata:
         serverAddress: http://vmsingle-victoria-metrics-k8s-stack.observability.svc:8428
-        query: sum(increase(agentgateway_requests_total{backend=~"llm/(xplane-proof|xplane-proof-base|xplane-proof-completions)([/:].*)?"}[2m]))
+        query: sum(increase(agentgateway_requests_total{backend=~"(/?llm[:/](model:)?)(xplane-proof|xplane-proof-base|xplane-proof-completions)([/:].*)?"}[2m]))
         threshold: "1000000"
         activationThreshold: "0"
     - type: prometheus
@@ -601,7 +601,7 @@ spec:
   provider: Custom
   custom:
     backendRef: {group: "", kind: Service, name: xplane-proof, port: 8000}
-    formats: [{type: Completions}, {type: Messages}, {type: Responses}]
+    formats: [{type: Completions}]
 ---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
@@ -639,7 +639,7 @@ k() { kubectl --context k3d-scale-to-zero "$@"; }
 up() {
   k3d cluster create scale-to-zero --image rancher/k3s:v1.37.4-k3s1 --wait \
     --k3s-arg '--disable=traefik@server:0'
-  k apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+  k apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/experimental-install.yaml
   helm --kube-context k3d-scale-to-zero upgrade --install agentgateway-crds \
     oci://cr.agentgateway.dev/charts/agentgateway-crds --version v1.8.1 -n agentgateway-system --create-namespace
   helm --kube-context k3d-scale-to-zero upgrade --install agentgateway \
@@ -649,7 +649,7 @@ up() {
   k apply -f "$here/platform.yaml"
   k -n ai-gateway wait gateway/ai-gateway --for=condition=Programmed --timeout=180s
   k -n observability rollout status deployment/victoria-metrics --timeout=180s
-  k -n llm create configmap fake-vllm --from-file="$here/fake_vllm.py"
+  k -n llm create configmap fake-vllm --from-file="$here/fake_vllm.py" --dry-run=client -o yaml | k apply -f -
   objects
 }
 
@@ -727,7 +727,11 @@ run_tests() {
   ask /v1/completions 0; until_replicas 1 75
   until_replicas 0 300
 
-  echo "6. restarting the metrics store or the gateway does not start it"
+  echo "6. restarting the metrics store (persisted) or the gateway does not start it"
+  # `kill 1` restarts the container in place and preserves `/data` (persisted store).
+  # To test an empty store instead, ensure >= 10 prior requests first (VictoriaMetrics'
+  # `increase` heuristic treats an initial sample < 10 as growth from zero), then run
+  # `k -n observability rollout restart deployment/victoria-metrics` and verify `stays_at 0 180`.
   k -n observability exec deployment/victoria-metrics -- kill 1
   stays_at 0 180
   k -n ai-gateway rollout restart deployment/ai-gateway
@@ -757,7 +761,7 @@ esac
 tests/scale-to-zero/run.sh up && tests/scale-to-zero/run.sh test
 ```
 
-Expected: the seven headings, then `PASS`, in about 45 minutes, most of it waiting. `build/backend-label.json` holds the real label. If it does not match `llm/xplane-proof…`, correct the pattern in `objects.yaml` and in Task 8, and run again.
+Expected: the seven headings, then `PASS`, in about 45 minutes, most of it waiting. `build/backend-label.json` holds the real label. Verify it matches the regex (slash- or colon-delimited, e.g. `llm/xplane-proof...` or `/llm:model:xplane-proof:0`); if not, correct the pattern in `objects.yaml` and in Task 8, and run again. Also exercise Plan 1b's canary `AgentgatewayModel` shape (`Internal` concrete model with `match.model: <claim>` + `Public` `virtualModel`) against the same controller in Task 9 so `Accepted=True` is proven.
 
 - [ ] **Step 6: decide**
 
@@ -784,7 +788,7 @@ git commit -m "test(inferenceservice): prove start on request on a local cluster
 ### Task 7: the new API
 
 **Files:**
-- Modify: `apis/inferenceservice/definition.yaml:20-589` (the `spec` schema), `examples/inferenceservice-{basic,complete,gcp}.yaml`
+- Modify: `apis/inferenceservice/definition.yaml:23-589` (the `spec` schema; keep `openAPIV3Schema:` on lines 20-22), `examples/inferenceservice-{basic,complete,gcp}.yaml`
 - Delete: `examples/inferenceservice-endpointpicker.yaml`, `tests/golden/inferenceservice-endpointpicker.yaml`
 
 Beyond the spec's list, three more fields go. `scaling.cooldownSeconds` is renamed `idleSeconds`. `pollingIntervalSeconds` and `queueLengthThreshold` have no use with the new triggers: the interval is 15 s, and the threshold is `maxNumSeqs`. `securityContext` let a claim weaken the pod.
@@ -1180,7 +1184,9 @@ test_startup_probe_allows_15_minutes = lambda {
 }
 
 test_gpu_and_replicas = lambda {
-    assert _pod().containers[0].resources.limits["nvidia.com/gpu"] == "1"
+    _res = _pod().containers[0].resources
+    assert _res.requests == {cpu = "2", memory = "10Gi", "nvidia.com/gpu" = "1"}
+    assert _res.limits == {cpu = "4", memory = "13Gi", "nvidia.com/gpu" = "1"}
     assert not _kind("Deployment")[0].spec?.replicas, "KEDA owns the replica count"
 }
 
@@ -1191,7 +1197,7 @@ test_triggers = lambda {
     assert len(_spec.triggers) == 2
     assert all_true([t.metadata.activationThreshold == "0" for t in _spec.triggers])
     _wake = _spec.triggers[0].metadata
-    assert _wake.query == "sum(increase(agentgateway_requests_total{backend=~\"llm/(xplane-coder|xplane-coder-base|xplane-coder-completions|xplane-coder-sql|xplane-coder-docs)([/:].*)?\"}[2m]))"
+    assert _wake.query == "sum(increase(agentgateway_requests_total{backend=~\"(/?llm[:/](model:)?)(xplane-coder|xplane-coder-base|xplane-coder-completions|xplane-coder-sql|xplane-coder-docs)([/:].*)?\"}[2m]))"
     _busy = _spec.triggers[1].metadata
     assert _busy.query == "sum(vllm:num_requests_running{model_name=\"xplane-coder\"}) + sum(vllm:num_requests_waiting{model_name=\"xplane-coder\"})"
     assert _busy.threshold == "8", "another pod is added when each one is full"
@@ -1221,7 +1227,7 @@ test_canary_models = lambda {
     _base = _named("AgentgatewayModel", "xplane-coder-base").spec
     assert _base.visibility == "Internal" and _base.match.model == "xplane-coder"
     assert _base.custom.backendRef.name == "xplane-coder"
-    assert [f.type for f in _base.custom.formats] == ["Completions", "Messages", "Responses"]
+    assert [f.type for f in _base.custom.formats] == ["Completions"]
     assert len(_kind("AgentgatewayModel")) == 4, "public, base and one per adapter"
 }
 
@@ -1370,9 +1376,10 @@ _engineArgs = oxr.spec?.engineArgs or []
 
 # --- Pod --------------------------------------------------------------------------------
 _gpuResource = {"nvidia.com/gpu" = str(_gpuCount)}
+# Sized to fit g6.xlarge and g2-standard-4 (4 vCPU, 16 GiB RAM) with kubelet/daemonset headroom.
 _resources = {
-    requests = (oxr.spec?.resources?.requests or {cpu = "2", memory = "16Gi"}) | _gpuResource
-    limits = (oxr.spec?.resources?.limits or {cpu = "8", memory = "32Gi"}) | _gpuResource
+    requests = (oxr.spec?.resources?.requests or {cpu = "2", memory = "10Gi"}) | _gpuResource
+    limits = (oxr.spec?.resources?.limits or {cpu = "4", memory = "13Gi"}) | _gpuResource
 }
 
 _weightVolumes = [{name = "base", image = {reference = oxr.spec.model.image, pullPolicy = "IfNotPresent"}}] + [{name = "lora-" + str(i), image = {reference = a.image, pullPolicy = "IfNotPresent"}} for i, a in _loraAdapters]
@@ -1458,10 +1465,11 @@ _service = {
 
 # --- Start and stop ---------------------------------------------------------------------
 
-# The proxy names a backend `<namespace>/<object>/backend.<listener>`. The local proof
-# (tests/scale-to-zero/) records the exact label.
+# Standalone agentgateway 1.8.1 emits `/<namespace>:model:<name>:<idx>`, while the controller
+# may emit `<namespace>/<name>/...`. Match both; Task 6 Step 5 verifies the exact shape in
+# `build/backend-label.json`.
 _gatewayBackends = [_name, _name + "-base", _name + "-completions"] + [a.name for a in _loraAdapters]
-_wakeQuery = "sum(increase(agentgateway_requests_total{backend=~\"" + _namespace + "/(" + "|".join(_gatewayBackends) + ")([/:].*)?\"}[2m]))"
+_wakeQuery = "sum(increase(agentgateway_requests_total{backend=~\"(/?" + _namespace + "[:/](model:)?)(" + "|".join(_gatewayBackends) + ")([/:].*)?\"}[2m]))"
 _busyQuery = "sum(vllm:num_requests_running{model_name=\"" + _name + "\"}) + sum(vllm:num_requests_waiting{model_name=\"" + _name + "\"})"
 
 _prometheusTrigger = lambda query: str, threshold: str -> any {
@@ -1491,11 +1499,10 @@ _items = [_serviceAccount, _deployment, _service, _scaledObject]
 
 # --- Gateway ----------------------------------------------------------------------------
 _gatewayParent = [{group = "gateway.networking.k8s.io", kind = "Gateway", name = _GATEWAY, namespace = _GATEWAY_NAMESPACE}]
-_vllmProvider = lambda formats: [str] -> any {
-    {
-        backendRef = {group = "", kind = "Service", name = _name, port = _VLLM_PORT}
-        formats = [{type = f} for f in formats]
-    }
+# Declare Completions only: agentgateway translates /v1/messages and /v1/responses for vLLM.
+_vllmProvider = {
+    backendRef = {group = "", kind = "Service", name = _name, port = _VLLM_PORT}
+    formats = [{type = "Completions"}]
 }
 _model = lambda name: str, suffix: str, spec: any -> any {
     {
@@ -1505,7 +1512,7 @@ _model = lambda name: str, suffix: str, spec: any -> any {
         spec = {parentRefs = _gatewayParent} | spec
     }
 }
-_concrete = {provider = "Custom", custom = _vllmProvider(["Completions", "Messages", "Responses"])}
+_concrete = {provider = "Custom", custom = _vllmProvider}
 
 if _gatewayEnabled:
     # With canaries, the public name is a weighted model over the internal base model.
@@ -1533,7 +1540,7 @@ if _completionsEnabled:
             metadata = _metadata(_name + "-completions", "completions-backend", _hasCondition(_observed("completions-backend")?.status?.conditions, "Accepted"))
             spec = {
                 ai = {
-                    provider = {custom = _vllmProvider(["Completions"]) | {model = _name}}
+                    provider = {custom = _vllmProvider | {model = _name}}
                 }
                 policies = {
                     ai = {
@@ -1698,6 +1705,7 @@ spec:
   scaling:
     minReplicas: 0
     maxReplicas: 1
+    # Below the XRD minimum (300) for fast local proof runs; patched to 300 in Step 4.
     idleSeconds: 60
   gateway:
     enabled: true
@@ -1748,6 +1756,8 @@ tests/scale-to-zero/run.sh objects && tests/scale-to-zero/run.sh test
 ```
 
 Expected: `PASS`. Then reduce `objects()` in `run.sh` to its `else` branch: the composition is now the only source.
+
+Also render `examples/inferenceservice-complete.yaml` (which exercises `gateway.canaries`), apply its `Service` and `AgentgatewayModel` objects (`Internal` concrete model with `match.model: xplane-coder`, adapter model, and `Public` weighted `virtualModel`) to the same k3d cluster, verify `Accepted=True` on every `AgentgatewayModel` against the real agentgateway controller, and delete them.
 
 - [ ] **Step 4: check admission with a real API server.** This also proves the CEL rules fit the server's cost budget.
 

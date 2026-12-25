@@ -90,12 +90,12 @@ Alerts, dashboards and price rules move to the `agentgateway_*` metrics. `script
 
 A local k3d cluster runs the real controller, a fake OpenAI backend and the rendered manifests:
 
-1. An OpenCode-shaped streamed chat with tool calls.
+1. An OpenCode-shaped streamed chat with tool calls, and `GET /v1/models` (public and stopped models listed, `Internal` backends hidden).
 2. A `/v1/completions` call.
 3. A streamed `/v1/messages` session with a tool call, as Claude Code sends it.
 4. A 90/10 split between a base model and an adapter.
-5. A missing key and a wrong key are refused before any backend call; the backend never sees a key.
-6. A client over its limit gets 429, and another client does not.
+5. A missing key and a wrong key are refused before any backend call (leaving a stopped model's backend counter at zero); the backend never sees a key.
+6. A client over its limit gets 429, and another client does not (also checking whether local 429s increment `agentgateway_requests_total`).
 7. A stopped model returns 503 and increments the wake-up counter with a stable `backend` label.
 
 If 1, 5 or 7 fails with no fix in our manifests, work stops and the owner decides before anything is deleted.

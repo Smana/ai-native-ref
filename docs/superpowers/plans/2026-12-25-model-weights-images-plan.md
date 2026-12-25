@@ -25,13 +25,8 @@
 
 | Spec | Plan | Why |
 |---|---|---|
-| Tag `<name>:<revision, 12 characters>` | `<name>:r<revision, 12>-<catalogue hash, 8>` | Tags are immutable, so a changed file list at the same revision needs a new tag. The `r` lets the lifecycle rule skip signatures |
-| Label "catalogue commit" | Label `io.ogenki.model.catalogue-sha256` | A commit id would change the digest of an unchanged catalogue and break SC1 |
-| Keep the last 5 images on both clouds | ECR only | Artifact Registry cannot delete a tagged image while tags are immutable. Immutability wins; the owner prunes by hand |
-| `GCPWorkloadIdentity` for Kyverno | One repository-level binding in `gke/init` | The claim grants project-wide roles or bucket roles only |
-| Trust "only this workflow" | `sub` **and** `job_workflow_ref` | `sub` names the branch, not the workflow |
-| 1.20.0 "ignores image volumes" | On 1.20.0 this policy errors on every pod | With `failurePolicy: Fail` it would block all of `llm`, so it merges after the upgrade, not before |
-| Verify a vendor `model.sig` when present | Not built; `lock` prints that the file was left out | It needs every file on disk at once and a trusted identity per vendor. The hashes in Git still fix the content |
+| Catalogue lists `path` and `sha256`; requires `config.json` | Adds per-file `size`; accepts `config.json` or `adapter_config.json` | Tar headers need the byte length while streaming; LoRA adapters carry `adapter_config.json` |
+| Trust "only this workflow" | AWS checks `sub` **and** `job_workflow_ref`; GCP impersonates a repository-scoped Service Account via WIF | `sub` names the branch, not the workflow; SA `access_token` avoids Direct WIF STS 403s and short TTLs during 16.4 GB copies |
 
 ## File map
 
@@ -129,7 +124,7 @@ kind: EC2NodeClass
 metadata: {name: weights-gate-default}
 spec:
   amiFamily: Bottlerocket
-  amiSelectorTerms: [{ssmParameter: /aws/service/bottlerocket/aws-k8s-1.35-nvidia/x86_64/latest/image_id}]
+  amiSelectorTerms: [{ssmParameter: /aws/service/bottlerocket/aws-k8s-1.37-nvidia/x86_64/latest/image_id}]
   role: Karpenter-${cluster_name}
   instanceStorePolicy: RAID0
   subnetSelectorTerms: [{tags: {karpenter.sh/discovery: "${environment}"}}]
@@ -140,9 +135,10 @@ kind: EC2NodeClass
 metadata: {name: weights-gate-parallel}
 spec:
   amiFamily: Bottlerocket
-  amiSelectorTerms: [{ssmParameter: /aws/service/bottlerocket/aws-k8s-1.35-nvidia/x86_64/latest/image_id}]
+  amiSelectorTerms: [{ssmParameter: /aws/service/bottlerocket/aws-k8s-1.37-nvidia/x86_64/latest/image_id}]
   role: Karpenter-${cluster_name}
-  instanceStorePolicy: RAID0
+  # Omit instanceStorePolicy: RAID0 here: the soci-storage bootstrap command below owns
+  # ephemeral-storage init/bind so it does not collide with Karpenter's auto-injected RAID0 command.
   subnetSelectorTerms: [{tags: {karpenter.sh/discovery: "${environment}"}}]
   securityGroupSelectorTerms: [{tags: {karpenter.sh/discovery: "${cluster_name}"}}]
   userData: |
@@ -191,7 +187,7 @@ spec:
 
 - [ ] **Step 3: Write the runner**, then `chmod +x scripts/ops/weights-pull-gate/run.sh`
 
-The image is timed from `PodScheduled` to the last byte read; streaming is timed inside the pod. Node boot is the same for both and is left out.
+Node boot and vLLM's own image pull are identical across modes and are left out. For `default`/`parallel`, the script times `PodScheduled` to the last byte read and breaks out image pull (`PodScheduled` to container start) vs NVMe read so both stages are visible; for `stream`, it installs CPU `torch` (required by `runai-model-streamer[s3]`) and times only the S3 stream+read after setup so all three modes compare weights delivery apples-to-apples.
 
 ```bash
 #!/usr/bin/env bash
@@ -217,17 +213,19 @@ for run in 1 2 3; do
   for mode in default parallel stream; do
     pool=weights-gate-default; [ "$mode" = parallel ] && pool=weights-gate-parallel
     if [ "$mode" = stream ]; then
-      # The stopwatch is inside the pod: installing the library is not part of a real start.
+      # runai-model-streamer[s3] requires torch; install CPU-only torch + streamer before starting
+      # the stopwatch (in production both ship inside the vLLM image, pulled identically in all modes).
       ctr="{name: c, image: 'python:3.12-slim', envFrom: [{secretRef: {name: aws}}],
         env: [{name: RUNAI_STREAMER_MEMORY_LIMIT, value: '8000000000'}, {name: AWS_DEFAULT_REGION, value: eu-west-3}],
-        command: [sh, -c, \"pip install -q 'runai-model-streamer[s3]' && python -c '
+        command: [sh, -c, \"pip install -q --index-url https://download.pytorch.org/whl/cpu torch && pip install -q 'runai-model-streamer[s3]' && python -c '
       import time; from runai_model_streamer import SafetensorsStreamer as S; t = time.time(); s = S().__enter__();
       s.stream_files([\\\"s3://$bucket/model-1.safetensors\\\"]);
       n = sum(1 for _ in s.get_tensors()); assert n == 8; print(\\\"seconds\\\", round(time.time() - t))'\"]}"
       vol="[]"
     else
+      # Record container start and read end separately so pull+unpack vs NVMe read are both visible.
       ctr="{name: c, image: 'busybox:1.37', volumeMounts: [{name: w, mountPath: /w, readOnly: true}],
-        command: [sh, -c, 'cat /w/*.safetensors >/dev/null && echo end \$(date +%s)']}"
+        command: [sh, -c, 'start=\$(date +%s); cat /w/*.safetensors >/dev/null && echo \"times \$start \$(date +%s)\"']}"
       vol="[{name: w, image: {reference: '$image', pullPolicy: Always}}]"
     fi
     $k apply -f - >/dev/null <<YAML
@@ -245,11 +243,13 @@ YAML
     log=$($k logs gate | tail -1)
     if [ "$mode" = stream ]; then
       s=${log#seconds }
+      echo "$mode $s # pull=0s read=${s}s" | tee -a "$out"
     else
-      at=$($k get pod gate -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].lastTransitionTime}')
-      s=$((${log#end } - $(date -d "$at" +%s)))
+      at=$(date -d "$($k get pod gate -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].lastTransitionTime}')" +%s)
+      read -r _ start end <<<"$log"
+      s=$((end - at))
+      echo "$mode $s # pull=$((start - at))s read=$((end - start))s" | tee -a "$out"
     fi
-    echo "$mode $s" | tee -a "$out"
     # A new node for every run, or the second pull finds the first one's layers.
     $k delete pod gate --wait >/dev/null
     kubectl delete nodeclaim -l "karpenter.sh/nodepool=$pool" --wait >/dev/null
@@ -334,11 +334,13 @@ Paste the nine lines and three medians into the spec's gate section, `git rm -r 
 #!/usr/bin/env python3
 # requires: python3 oras docker
 """weights_image.py against a fake Hugging Face and a throwaway registry."""
-import functools, hashlib, http.server, json, os, pathlib, subprocess, sys, tarfile, tempfile, threading
+import functools, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TOOL = [sys.executable, str(ROOT / "scripts/models/weights_image.py")]
-REGISTRY = "docker.io/library/registry:3.0.0"
+# Note: docker.io anonymous pulls can hit rate limits on shared CI runners; pin by digest or
+# override REGISTRY_IMAGE with a mirror (for example ghcr.io/distribution/distribution:3.0.0).
+REGISTRY = os.environ.get("REGISTRY_IMAGE", "docker.io/library/registry:3.0.0")
 REV = "a" * 40
 FILES = {"config.json": b'{"model_type": "fake"}', "LICENSE": b"Apache-2.0\n",
          "model-00001-of-00001.safetensors": bytes(range(256)) * 5000}
@@ -350,6 +352,14 @@ def check(what, ok, detail=""):
     print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {detail}"))
     fails += not ok
 
+
+# Always validate committed catalogues, even when Docker is unavailable.
+r = subprocess.run([*TOOL, "check", *sorted(map(str, (ROOT / "models").glob("*.yaml")))],
+                   capture_output=True, text=True)
+check("every committed catalogue is valid", r.returncode == 0, r.stderr)
+if fails:
+    print(f"{fails} failure(s)")
+    sys.exit(1)
 
 if subprocess.run(["docker", "info"], capture_output=True).returncode:
     print("no Docker daemon")
@@ -396,6 +406,9 @@ try:
 
     a, b = (run("build", "models/fake.yaml", f"127.0.0.1:{port}/{n}") for n in ("one", "two"))
     check("two builds give one digest", a.returncode == 0 and a.stdout == b.stdout, a.stderr + b.stderr)
+    again = run("build", "models/fake.yaml", f"127.0.0.1:{port}/one")
+    check("rebuild skips existing blobs without BrokenPipeError",
+          again.returncode == 0 and again.stdout == a.stdout, again.stderr)
     digest, ref = a.stdout.strip(), f"127.0.0.1:{port}/one"
     man = json.loads(subprocess.run(["oras", "manifest", "fetch", "--plain-http", f"{ref}@{digest}"],
                                     check=True, capture_output=True, text=True).stdout)
@@ -424,10 +437,8 @@ try:
 finally:
     subprocess.run(["docker", "stop", "-t", "1", cid], capture_output=True)
     srv.shutdown()
+    shutil.rmtree(tmp, ignore_errors=True)
 
-r = subprocess.run([*TOOL, "check", *sorted(map(str, (ROOT / "models").glob("*.yaml")))],
-                   capture_output=True, text=True)
-check("every committed catalogue is valid", r.returncode == 0, r.stderr)
 print("PASS" if not fails else f"{fails} failure(s)")
 sys.exit(bool(fails))
 ```
@@ -449,10 +460,12 @@ Expected: `FAIL  lock writes a valid catalogue: … can't open file '…/scripts
   weights_image.py build <catalogue> <registry/repo>      download, verify, push; print the digest
 
 The image is an ordinary OCI image: one uncompressed layer per file, files at the root. Each file
-is downloaded twice: once to compute its layer's digest, then straight into the registry. Nothing is
-written to disk, because one file can be larger than a CI runner's disk.
+is streamed to compute its layer's digest, then — unless that blob already exists in the registry —
+streamed straight into the registry. Nothing is written to disk, because one file can be larger
+than a CI runner's disk.
 """
-import argparse, fnmatch, hashlib, json, os, re, subprocess, sys, tarfile, tempfile, urllib.request
+import argparse, fnmatch, hashlib, http.client, json, os, re, subprocess, sys, tarfile, tempfile, time
+import urllib.error, urllib.request
 
 import yaml
 
@@ -460,7 +473,8 @@ HF = os.environ.get("HF_ENDPOINT", "https://huggingface.co")
 CHUNK = 8 * 1024 * 1024
 # No code and no pickle: safetensors, JSON, tokenizer data, chat templates and licence texts only.
 ALLOWED = ["*.safetensors", "*.json", "*.jinja", "merges.txt", "vocab.txt", "tokenizer.model",
-           "LICENSE*", "NOTICE*"]
+           "*.spm", "*.tiktoken"]
+ALLOWED_CI = ["license*", "notice*"]
 EPOCH = "1970-01-01T00:00:00Z"
 LAYER = "application/vnd.oci.image.layer.v1.tar"
 CONFIG = "application/vnd.oci.image.config.v1+json"
@@ -468,21 +482,28 @@ MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 
 
 def allowed(path):
-    return "/" not in path and any(fnmatch.fnmatchcase(path, p) for p in ALLOWED)
+    if "/" in path:
+        return False
+    low = path.lower()
+    return (any(fnmatch.fnmatchcase(path, p) for p in ALLOWED)
+            or any(fnmatch.fnmatchcase(low, p) for p in ALLOWED_CI))
 
 
 def problems(cat, filename):
     """Everything wrong with a parsed catalogue, as readable lines."""
     out = []
     src, files = cat.get("source") or {}, cat.get("files") or []
-    if cat.get("name") != os.path.basename(filename).removesuffix(".yaml"):
+    name = cat.get("name") or ""
+    if name != os.path.basename(filename).removesuffix(".yaml"):
         out.append("name must match the file name")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", str(name)):
+        out.append("name must match ^[a-z0-9][a-z0-9._-]*$ (valid ECR/Artifact Registry repo name)")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", src.get("repository") or ""):
         out.append("source.repository must be <org>/<model>")
     if not re.fullmatch(r"[0-9a-f]{40}", str(src.get("revision") or "")):
         out.append("source.revision must be a 40-character commit, not a branch")
-    if not src.get("license"):
-        out.append("source.license is required")
+    if not isinstance(src.get("license"), str) or not src["license"].strip():
+        out.append("source.license must be a non-empty string")
     paths = [f.get("path") or "" for f in files]
     if len(set(paths)) != len(paths):
         out.append("a path is listed twice")
@@ -494,8 +515,8 @@ def problems(cat, filename):
             out.append(f"{p!r}: sha256 missing or malformed")
         if not isinstance(f.get("size"), int) or f["size"] < 1:
             out.append(f"{p!r}: size missing")
-    if "config.json" not in paths:
-        out.append("config.json is missing")
+    if "config.json" not in paths and "adapter_config.json" not in paths:
+        out.append("config.json or adapter_config.json is missing")
     if not any(p.endswith(".safetensors") for p in paths):
         out.append("no safetensors file")
     return out
@@ -517,12 +538,27 @@ def tag(cat, cat_sha):
     return f"r{cat['source']['revision'][:12]}-{cat_sha[:8]}"
 
 
+def retry_io(fn, label, attempts=4):
+    """Retry transient network/stream errors with exponential backoff (for 16.4 GB downloads)."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
+            if attempt == attempts or (isinstance(err, urllib.error.HTTPError) and 400 <= err.code < 500 and err.code != 429):
+                raise
+            delay = 2 ** attempt
+            print(f"{label}: retrying in {delay}s ({err})", file=sys.stderr)
+            time.sleep(delay)
+
+
 def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "weights-image"})
-    # Unredirected: Hugging Face redirects weights to a CDN, which must not see the token.
-    if os.environ.get("HF_TOKEN"):
-        req.add_unredirected_header("Authorization", f"Bearer {os.environ['HF_TOKEN']}")
-    return urllib.request.urlopen(req, timeout=60)
+    def open_url():
+        req = urllib.request.Request(url, headers={"User-Agent": "weights-image"})
+        # Unredirected: Hugging Face redirects weights to a CDN, which must not see the token.
+        if os.environ.get("HF_TOKEN"):
+            req.add_unredirected_header("Authorization", f"Bearer {os.environ['HF_TOKEN']}")
+        return urllib.request.urlopen(req, timeout=60)
+    return retry_io(open_url, url)
 
 
 def write_layer(entry, src, dst):
@@ -557,22 +593,47 @@ def oras(*args, **kw):
                           stdout=subprocess.PIPE, **kw).stdout
 
 
+def blob_exists(repo, digest):
+    plain = ["--plain-http"] if os.environ.get("ORAS_PLAIN_HTTP") else []
+    return subprocess.run(
+        ["oras", "blob", "fetch", *plain, "--descriptor", f"{repo}@{digest}"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
+
+
+def push_layer(base, entry, repo, digest, size):
+    plain = ["--plain-http"] if os.environ.get("ORAS_PLAIN_HTTP") else []
+    push = subprocess.Popen(["oras", "blob", "push", *plain, "--media-type", LAYER, "--size", str(size),
+                             f"{repo}@{digest}", "-"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+    try:
+        with get(base + entry["path"]) as resp:
+            write_layer(entry, resp, push.stdin)
+    except BrokenPipeError:
+        pass
+    except Exception:
+        push.stdin.close()
+        push.terminate()
+        push.wait()
+        raise
+    push.stdin.close()
+    if push.wait():
+        raise OSError(f"{entry['path']}: oras blob push exited {push.returncode}")
+
+
 def build(filename, repo):
     cat, cat_sha = load(filename)
     src, layers = cat["source"], []
     base = f"{HF}/{src['repository']}/resolve/{src['revision']}/"
     for entry in sorted(cat["files"], key=lambda f: f["path"]):
         print(f"{entry['path']} ({entry['size']} bytes)", file=sys.stderr)
-        with get(base + entry["path"]) as resp, open(os.devnull, "wb") as null:
-            digest, size = write_layer(entry, resp, null)
-        plain = ["--plain-http"] if os.environ.get("ORAS_PLAIN_HTTP") else []
-        push = subprocess.Popen(["oras", "blob", "push", *plain, "--media-type", LAYER, "--size", str(size),
-                                 f"{repo}@{digest}", "-"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
-        with get(base + entry["path"]) as resp:
-            write_layer(entry, resp, push.stdin)
-        push.stdin.close()
-        if push.wait():
-            sys.exit(f"{entry['path']}: the push failed")
+        def digest_pass():
+            with get(base + entry["path"]) as resp, open(os.devnull, "wb") as null:
+                return write_layer(entry, resp, null)
+        digest, size = retry_io(digest_pass, entry["path"])
+        if blob_exists(repo, digest):
+            print(f"{entry['path']}: blob {digest} already in registry, skipping push", file=sys.stderr)
+        else:
+            retry_io(lambda: push_layer(base, entry, repo, digest, size), f"push {entry['path']}")
         layers.append({"mediaType": LAYER, "digest": digest, "size": size})
     labels = {
         "org.opencontainers.image.source": f"https://huggingface.co/{src['repository']}",
@@ -607,8 +668,12 @@ def lock(repository, revision, name):
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         sys.exit("revision must be a 40-character commit")
     with get(f"{HF}/api/models/{repository}/revision/{revision}") as r:
-        license_ = (json.load(r).get("cardData") or {}).get("license")
-    with get(f"{HF}/api/models/{repository}/tree/{revision}?recursive=1") as r:
+        raw_lic = (json.load(r).get("cardData") or {}).get("license")
+    if isinstance(raw_lic, list):
+        license_ = " OR ".join(str(x) for x in raw_lic if x) or None
+    else:
+        license_ = str(raw_lic) if raw_lic else None
+    with get(f"{HF}/api/models/{repository}/tree/{revision}") as r:
         tree = json.load(r)
     files = []
     for f in sorted(tree, key=lambda f: f["path"]):
@@ -665,7 +730,7 @@ if __name__ == "__main__":
 - [ ] **Step 5: Run the test**
 
 Run: `python3 scripts/ci/tests/test-weights-image.py`
-Expected: nine `ok` lines, then `PASS`. It takes about 6 seconds once the registry image is present.
+Expected: ten `ok` lines, then `PASS`. It takes about 6 seconds once the registry image is present.
 
 - [ ] **Step 6: Write `models/README.md`**
 
@@ -700,7 +765,7 @@ git commit -m "feat(llm): build model weights as a reproducible image"
 - Modify: `.github/workflows/ci.yaml` (after the step "Test the AWS-GCP federation stack")
 
 **Interfaces:**
-- Produces: outputs `registry` and `push_role_arn` (AWS), `registry` and `workload_identity_provider` (GCP). Task 6 reads them as repository variables.
+- Produces: outputs `registry` and `push_role_arn` (AWS), `registry`, `workload_identity_provider` and `push_service_account` (GCP). Task 6 reads them as repository variables.
 - Consumes: the account's existing GitHub OIDC provider, owned by `opentofu/aws/openbao/lineage`.
 
 - [ ] **Step 1: Write both tests**
@@ -766,6 +831,10 @@ run "one_workflow_writes_one_repository" {
   assert {
     condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "Smana/ai-native-ref/.github/workflows/model-weights.yaml@refs/heads/main")
     error_message = "the pool must admit the model-weights workflow on main only"
+  }
+  assert {
+    condition     = google_service_account_iam_member.wif.role == "roles/iam.workloadIdentityUser"
+    error_message = "WIF must impersonate the dedicated push service account"
   }
   assert {
     condition     = google_artifact_registry_repository_iam_member.push.role == "roles/artifactregistry.writer"
@@ -1024,13 +1093,27 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
+# Dedicated SA impersonated via WIF so CI mints a standard OAuth2 access_token
+# (Direct WIF STS tokens hit 403 / short TTLs during 16.4 GB copies).
+resource "google_service_account" "push" {
+  project      = var.project_id
+  account_id   = "xplane-model-weights-push"
+  display_name = "Model weights CI pusher"
+}
+
+resource "google_service_account_iam_member" "wif" {
+  service_account_id = google_service_account.push.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_repository}:ref:refs/heads/main"
+}
+
 # On this repository, not the project. Writer cannot delete.
 resource "google_artifact_registry_repository_iam_member" "push" {
   project    = var.project_id
   location   = google_artifact_registry_repository.models.location
   repository = google_artifact_registry_repository.models.name
   role       = "roles/artifactregistry.writer"
-  member     = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_repository}:ref:refs/heads/main"
+  member     = "serviceAccount:${google_service_account.push.email}"
 }
 ```
 
@@ -1088,6 +1171,11 @@ output "workload_identity_provider" {
   description = "ai-native-ref's repository variable GCP_MODEL_WIF_PROVIDER"
   value       = google_iam_workload_identity_pool_provider.github.name
 }
+
+output "push_service_account" {
+  description = "ai-native-ref's repository variable GCP_MODEL_PUSH_SA"
+  value       = google_service_account.push.email
+}
 ```
 
 `variables.tfvars`: `project_id = "ogenki-435905"`
@@ -1141,13 +1229,13 @@ script "destroy" {
 }
 ```
 
-For GCP, also copy the `deploy`, `preview` and `drift` scripts from `opentofu/gcp/openbao/lineage/workflows.tm.hcl`: they carry the `opt-in` cloud gate.
+For GCP, also copy all six opt-in scripts (`deploy`, `preview`, `drift detect`, `drift reconcile`, `init`, and `opentofu render`) from `opentofu/gcp/openbao/lineage/workflows.tm.hcl`: they carry the `opt-in` cloud gate.
 
 - [ ] **Step 6: Run the tests**
 
 Run the Step 2 command. Expected: `Success! 1 passed, 0 failed.` twice.
 Then: `trivy config --exit-code=1 opentofu/aws/model-registry && trivy config --exit-code=1 opentofu/gcp/model-registry && terramate list | grep model-registry`
-Expected: exit 0 and two stacks. If trivy asks for a customer-managed key, add a `.trivyignore.yaml` with the reason: the content is public model weights.
+Expected: exit 0 and two stacks. In `opentofu/aws/model-registry/.trivyignore.yaml`, suppress `AVD-AWS-0033` (customer-managed KMS key — the content is public model weights) and, if `image_scanning_configuration` is omitted, `AVD-AWS-0030` (scan on push — the image holds static weight tensors with no OS packages or executables).
 
 - [ ] **Step 7: Run them in CI**, in `.github/workflows/ci.yaml`:
 
@@ -1177,6 +1265,7 @@ gh variable set AWS_MODEL_REGISTRY      -R Smana/ai-native-ref -b "$(out aws reg
 gh variable set AWS_MODEL_PUSH_ROLE_ARN -R Smana/ai-native-ref -b "$(out aws push_role_arn)"
 gh variable set GCP_MODEL_REGISTRY      -R Smana/ai-native-ref -b "$(out gcp registry)"
 gh variable set GCP_MODEL_WIF_PROVIDER  -R Smana/ai-native-ref -b "$(out gcp workload_identity_provider)"
+gh variable set GCP_MODEL_PUSH_SA       -R Smana/ai-native-ref -b "$(out gcp push_service_account)"
 ```
 
 ---
@@ -1187,7 +1276,7 @@ EKS nodes need nothing: the Karpenter module attaches `AmazonEC2ContainerRegistr
 
 **Files:**
 - Create: `opentofu/gcp/gke/init/registry.tf`, `security/base/epis/kyverno.yaml`
-- Modify: `opentofu/gcp/gke/init/stack.tm.hcl` (`after`), `security/base/epis/kustomization.yaml`
+- Modify: `opentofu/gcp/gke/init/stack.tm.hcl` (`after`), `infrastructure/gcp-0/computeclass/gpu-l4.yaml`, `security/base/epis/kustomization.yaml`, `clusters/aws-0/security/eks-pod-identities.yaml`
 
 - [ ] **Step 1: Write `opentofu/gcp/gke/init/registry.tf`**
 
@@ -1214,12 +1303,16 @@ resource "google_artifact_registry_repository_iam_member" "model_registry_read" 
   repository = "xplane-models"
   role       = "roles/artifactregistry.reader"
   member     = each.value
+
+  depends_on = [module.gke]
 }
 ```
 
-- [ ] **Step 2: Order the stacks.** Add `"/opentofu/gcp/model-registry",` to `after` in `opentofu/gcp/gke/init/stack.tm.hcl`: the binding needs the repository to exist.
+- [ ] **Step 2: Order the stacks and size the GKE GPU boot disk.**
+  - Add `"/opentofu/gcp/model-registry",` to `after` in `opentofu/gcp/gke/init/stack.tm.hcl`: the binding needs the repository to exist.
+  - In `infrastructure/gcp-0/computeclass/gpu-l4.yaml`, add `bootDiskSizeGb: 120` under `spec.priorities[0].storage` (the default 50 GB boot disk risks hitting kubelet's 85% `DiskPressure` threshold once vLLM and a 16.4 GB weights image are unpacked).
 
-- [ ] **Step 3: Write `security/base/epis/kyverno.yaml`** and add `- kyverno.yaml` after `harbor.yaml` in the kustomization
+- [ ] **Step 3: Write `security/base/epis/kyverno.yaml`**, add `- kyverno.yaml` after `harbor.yaml` in `security/base/epis/kustomization.yaml`, and add `xplane-kyverno` (`namespace: security`) to the explicit `healthChecks:` list in `clusters/aws-0/security/eks-pod-identities.yaml` to prevent fresh-cluster rebuild races.
 
 ```yaml
 # Kyverno reads the signatures of model weights images (ai-native-ref's llm-signed-weights policy).
@@ -1247,7 +1340,7 @@ spec:
         {
           "Effect": "Allow",
           "Action": ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
-          "Resource": "arn:aws:ecr:eu-west-3:*:repository/xplane-models/*"
+          "Resource": "arn:aws:ecr:${region}:${aws_account_id}:repository/xplane-models/*"
         }
       ]
     }
@@ -1263,7 +1356,7 @@ Expected: `Success! The configuration is valid.`, then the script's normal succe
 - [ ] **Step 5: Commit**
 
 ```bash
-git add opentofu/gcp/gke/init security/base/epis
+git add opentofu/gcp/gke/init infrastructure/gcp-0/computeclass/gpu-l4.yaml security/base/epis clusters/aws-0/security/eks-pod-identities.yaml
 git commit -m "feat(security): let nodes and Kyverno read the model registry"
 ```
 
@@ -1332,7 +1425,7 @@ git commit -m "feat(flux): publish the model registry to the AI platform"
 
 `git -C ~/Sources/cloud-native-ref fetch -q origin && git -C ~/Sources/cloud-native-ref rev-parse origin/main > HOST_REF`
 
-In `HOST-CONTRACT.md`: change `**Contract version 10**` on line 3 to `**Contract version 11**`, add this row above the version 10 row of the history table:
+In `HOST-CONTRACT.md`: bump line 3 to `**Contract version 11**` (or `12` if Plan 3 merges first), add this row at the top of the history table:
 
 ```markdown
 | 11 | **Contract version 11** (signed model weights, 2026-12-25). H3 adds `model_registry` on both clouds; H5 Workload identity: Kyverno's admission controller and the nodes read that registry. |
@@ -1359,7 +1452,7 @@ git commit -m "docs(contract): version 11, the model registry"
 - Create: `.github/workflows/model-weights.yaml`
 
 **Interfaces:**
-- Consumes: `weights_image.py tag|build` (Task 2); repository variables `AWS_MODEL_REGISTRY`, `AWS_MODEL_PUSH_ROLE_ARN`, `GCP_MODEL_REGISTRY`, `GCP_MODEL_WIF_PROVIDER` (Task 3).
+- Consumes: `weights_image.py tag|build` (Task 2); repository variables `AWS_MODEL_REGISTRY`, `AWS_MODEL_PUSH_ROLE_ARN`, `GCP_MODEL_REGISTRY`, `GCP_MODEL_WIF_PROVIDER`, `GCP_MODEL_PUSH_SA` (Task 3).
 - Produces: `<registry>/<name>@sha256:…`, the same digest on both clouds, signed. The digest is in the job summary.
 
 - [ ] **Step 1: Write the workflow**
@@ -1450,16 +1543,19 @@ jobs:
             digest=$(python3 scripts/models/weights_image.py build "$file" "$AWS_REPO")
           printf 'tag=%s\ndigest=%s\n' "$tag" "$digest" >> "$GITHUB_OUTPUT"
 
-      # After the build: this token lasts one hour.
+      # After the build: SA impersonation mints an OAuth2 access token (avoids Direct WIF STS 403s
+      # and short-TTL expiration during 16.4 GB copies).
       - id: gcp
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ vars.GCP_MODEL_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_MODEL_PUSH_SA }}
+          token_format: 'access_token'
       - name: Copy, sign and verify in both registries
         env:
           TAG: ${{ steps.build.outputs.tag }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          GCP_TOKEN: ${{ steps.gcp.outputs.auth_token }}
+          GCP_TOKEN: ${{ steps.gcp.outputs.access_token }}
         run: |
           oras login --username oauth2accesstoken --password-stdin "${GCP_REPO%%/*}" <<< "$GCP_TOKEN"
           [ "$(oras resolve "$GCP_REPO:$TAG" 2>/dev/null)" = "$DIGEST" ] ||
@@ -1626,13 +1722,20 @@ spec:
         ctlog:
           url: https://rekor.sigstore.dev
   validations:
+    # Single short-circuiting expression: pods with no image volumes pass via .orValue([]), and
+    # untrusted registries or tag refs fail before verifyImageSignatures is called (prevents SSRF).
     - expression: >-
-        images.imageVolumes.all(i, i.startsWith('${model_registry}/') && i.contains('@sha256:'))
-      message: "image volumes in llm must come from the model registry, by digest"
-    - expression: >-
-        images.imageVolumes.all(i, verifyImageSignatures(i, [attestors.weights]) > 0)
-      message: "image volumes in llm must be signed by ai-native-ref's model-weights workflow on main"
+        images.?imageVolumes.orValue([]).all(i,
+          i.startsWith('${model_registry}/')
+          && i.contains('@sha256:')
+          && verifyImageSignatures(i, [attestors.weights]) > 0)
+      message: "image volumes in llm must come from the model registry by digest and be signed by ai-native-ref's model-weights workflow on main"
 ```
+
+Verification notes for this policy:
+- Test `credentials.providers: [amazon, google]` on each single-cloud cluster (if the absent cloud's metadata provider causes an error, split `providers` per cloud with a Kustomize patch).
+- Confirm Kyverno 1.20.1 verifies cosign v3's bundle/referrer signature format end-to-end against both registries.
+- Confirm `flux schema validate` (run by `task check`) recognizes `ImageValidatingPolicy` under `policies.kyverno.io/v1`.
 
 `security/base/llm-policies/kustomization.yaml`:
 
@@ -1730,8 +1833,9 @@ git rm -r apps/aws-0/llm/{models-pvc,s3-bucket}.yaml apps/gcp-0/llm/{models-pv,g
 
 - [ ] **Step 4: Remove what named them**
   - `resources` entries for each deleted file, in the five kustomizations. `apps/aws-0/llm` keeps `../../base/ai/llm` only.
-  - `dependsOn` entries `llm-platform-security-epi` (AWS) and `llm-platform-security-wi` (GCP). In both `apps-llm.yaml`, set `timeout: 5m0s`: the 30 minutes were for the download Job.
-  - The storage and preload sections of both `README.md`: replace them with a link to `models/README.md`.
+  - `dependsOn` entries `llm-platform-security-epi` (AWS) and `llm-platform-security-wi` (GCP). In both `apps-llm.yaml`, set `timeout: 5m0s` (the 30 minutes were for the download Job) and remove any `HuggingFace` comments so `test-no-weights-download.sh` passes.
+  - The storage and preload sections of both `README.md` (including `HuggingFace` comments in `clusters/aws-0-llm-platform/README.md`): replace them with a link to `models/README.md`.
+  - Docs path check: deleting `apps/aws-0/llm/models-pvc.yaml` and `security/base/epis-llm/` breaks `verify-doc-paths.sh` unless Spec 4's docs rewrite lands first (otherwise update the backticked paths in `autoscaling-and-gpu.md`, `serving/_index.md`, and ADR-0004 in this PR).
   - `HOST-CONTRACT.md`: delete the `llm_hf_token_secret` row, remove "The model bucket and its volume" from `project_id`, and end H7's first sentence after `KVStore`. Add to the version 11 row, or a new version if 11 has shipped: "H3 drops `llm_hf_token_secret`; H7 drops the S3 Files filesystem."
 
 - [ ] **Step 5: Run the test, `task check`, and the rendered bundle check**
@@ -1753,8 +1857,9 @@ git commit -m "feat(llm)!: drop the weights download path"
 Both buckets keep their data: their `managementPolicies` leave out `Delete`. Pruning does remove the S3 bucket's separate versioning and public-access-block objects, so do Task 9 soon after.
 
 - [ ] **Step 7: Clean the host (CNREF)**, once ANR's release is pinned there and no PVC uses the driver
-  - Delete `infrastructure/base/aws-efs-csi-driver/` and `flux/sources/helmrepo-aws-efs-csi-driver.yaml`, with its entry in `infrastructure/aws-0/kustomization.yaml` and its health check in `clusters/aws-0/infrastructure/infrastructure.yaml`.
-  - Remove `llm_hf_token_secret` from both `configure/kubernetes.tf`, `ai-boundary.yaml` and `render-bundle.py`.
+  - Delete `infrastructure/base/aws-efs-csi-driver/` and `flux/sources/helmrepo-aws-efs-csi-driver.yaml`, with its entry in `infrastructure/aws-0/kustomization.yaml`, its health check in `clusters/aws-0/infrastructure/infrastructure.yaml`, and its entry in `website/data/stack.yaml`.
+  - Flip `gcs_fuse_csi_driver = false` in `opentofu/gcp/gke/init/main.tf`.
+  - Remove `llm_hf_token_secret` from both `configure/kubernetes.tf`, `ai-boundary.yaml` and `render-bundle.py`, and drop the stale `epis-llm|llm-models-preload` alternatives from `ai-boundary.yaml`.
   - Keep `opentofu/aws/llm-platform/` until Task 9: its code is needed to destroy it.
 
 Run: `./scripts/ci/validate-manifests.sh`. Commit: `feat(infrastructure)!: drop the EFS CSI driver and the Hugging Face token`.
@@ -1769,7 +1874,7 @@ Run: `./scripts/ci/validate-manifests.sh`. Commit: `feat(infrastructure)!: drop 
 
 ```bash
 kubectl get pv -o json | jq -r '.items[] | select(.spec.csi.driver == "efs.csi.aws.com") | .metadata.name'   # must print nothing
-cd opentofu/aws/llm-platform && tofu init && tofu destroy -var-file=variables.tfvars   # S3 Files and its roles, before the bucket
+cd opentofu/aws/llm-platform && tofu init && tofu destroy   # S3 Files and its roles, before the bucket
 
 B=eu-west-3-ogenki-llm-models   # versioned: every version must go
 while v=$(aws s3api list-object-versions --bucket $B --max-items 500 --output json \

@@ -51,7 +51,7 @@ files:
 
 - A plain OCI image, one uncompressed tar layer per file, files at the root. Weights do not compress, and Kubernetes image volumes accept images, not generic OCI artifacts.
 - Labels record the source repository, revision, licence and a hash of the catalogue file. A commit id would change the digest of an unchanged catalogue. The licence file is included.
-- Each file is streamed twice, once to compute its digest and once into the registry. Nothing is written to disk, because the default model's 16.4 GB file is larger than a standard CI runner's documented 14 GB.
+- Each file is streamed to compute its digest and, unless that layer blob is already in the registry, streamed again straight into the registry. Nothing is written to disk, because the default model's 16.4 GB file is larger than a standard CI runner's documented 14 GB.
 - Reproducible: fixed timestamps and ownership, so the same catalogue file gives the same digest.
 - The tag is `<name>:r<revision, 12 characters>-<catalogue hash, 8>`, since tags are immutable and a file list can change at the same revision. Claims use the digest.
 
@@ -59,7 +59,7 @@ files:
 
 - Registries outlive clusters, which are rebuilt often, so OpenTofu owns them in `cloud-native-ref`: an ECR repository prefix `xplane-models/` in `eu-west-3` and an Artifact Registry repository `xplane-models` in `europe-west4`.
 - Tags are immutable. On ECR a lifecycle rule keeps the last 5 images per model. Artifact Registry cannot delete a tagged image while tags are immutable, so the owner prunes it by hand.
-- CI authenticates with GitHub OIDC on both clouds. The roles trust only this repository's `model-weights.yaml` workflow on `main` and can push only to that prefix.
+- CI authenticates with GitHub OIDC on both clouds (assuming a dedicated IAM role on AWS and impersonating a repository-scoped service account on GCP). Both trust only this repository's `model-weights.yaml` workflow on `main` and can push only to that prefix.
 - Nodes pull with their existing node identity. Kyverno needs read access to the registry to check signatures: one `EPI` on AWS, one repository-level IAM binding in OpenTofu on GCP, because `GCPWorkloadIdentity` cannot grant access to a single registry.
 - The host publishes the prefix as a Flux variable, `model_registry`, added to `HOST-CONTRACT.md`. Claims are then the same on both clouds.
 
@@ -67,7 +67,7 @@ files:
 
 A Kyverno `ImageValidatingPolicy` on namespace `llm`:
 
-- Every image volume must come from `${model_registry}`, by digest, with a keyless signature from this repository's `model-weights.yaml` workflow on `main`.
+- Every image volume must come from `${model_registry}`, by digest, with a keyless signature from this repository's `model-weights.yaml` workflow on `main` (checked in one short-circuiting expression so untrusted registries are never contacted).
 - It denies, and it fails closed.
 
 **Blocked on Kyverno 1.20.1.** The host runs 1.20.0, which cannot read image volumes: this policy then errors on every pod and, failing closed, would block all of `llm`. It merges only after the upgrade. The fix is in 1.20.1-rc.2 (2026-12-23). The policy ships with a test that a pod mounting an unsigned image volume is refused, so it cannot pass on 1.20.0. Until the host moves, the feature is documented as unverified at admission; the digest in the claim still fixes the content.

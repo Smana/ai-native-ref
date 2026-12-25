@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - **ANR** = `Smana/ai-native-ref`, **CNREF** = `Smana/cloud-native-ref`. Work in a git worktree from a freshly fetched `origin/main`, run `mise trust` in it, and rebase before every push. Never override `HOME`.
-- **Needs first:** InferenceService v0.10.0 (plan 1), the signed Gemma image (plan 2, Task 6) and `ai-gateway` on agentgateway (plan 3, release B).
+- **Needs first:** InferenceService v0.10.0 (plan 1), the signed Gemma image (plan 2, Task 6) and `ai-gateway` on agentgateway (plan 3, release B). Bump `crossplane-configuration` to `v0.10.0` in CNREF *first* (safe because `llm-platform` is `suspend: true` and the host holds no `InferenceService` claims), then bump `HOST_REF` in ANR Task 1 before running `task check` on `gemma-4-26b.yaml`. Before Task 6 resumes `aws-0`, plan 2 Task 8 (`models-pvc.yaml`, `s3-bucket.yaml`, `hf-token-externalsecret.yaml` removed) and plan 3 Task 10 (`apps/base/ai/llm/ai-gateway-routes/` removed) must also have landed so Flux does not reconcile deleted Qwen routes or missing EFS handles.
 - **Evidence:** `task check` exits 0. One suite alone: `task host-profile && (cd .composite && <suite>)`.
 - **Default model:** `RedHatAI/gemma-4-26B-A4B-it-NVFP4` at `3915921bd348e2f4007df67d52eda3fc942f4bc9`.
 - **GPU:** one L4, spot first. No agent creates, resumes or destroys a cluster, or starts a GPU.
@@ -53,7 +53,7 @@ flowchart LR
 **Files:**
 - Create: `apps/base/ai/llm/gemma-4-26b.yaml`
 - Delete: `apps/base/ai/llm/{qwen3-8b,qwen-coder,qwen-coder-fim,llamaguard3-1b}.yaml`
-- Modify: `apps/base/ai/llm/kustomization.yaml`, `apps/gcp-0/llm/kustomization.yaml`, `infrastructure/base/karpenter-nodepools-gpu/{gpu-l4-ec2nc,gpu-l4-nodepool}.yaml`, `apps/base/openwebui/app.yaml`, `tooling/base/promptfoo/cronjob.yaml`
+- Modify: `HOST_REF`, `apps/base/ai/llm/kustomization.yaml`, `apps/gcp-0/llm/kustomization.yaml`, `clusters/gcp-0-llm-platform/apps-llm.yaml`, `infrastructure/base/karpenter-nodepools-gpu/{gpu-l4-ec2nc,gpu-l4-nodepool}.yaml`, `apps/base/openwebui/app.yaml`, `tooling/base/promptfoo/cronjob.yaml`
 - Test: `scripts/ci/tests/test-serving-platform.py`
 
 **Interfaces:**
@@ -183,12 +183,14 @@ sed -i -e 's/  - qwen3-8b.yaml/  - gemma-4-26b.yaml/' -e '/  - \(qwen-coder\|qwe
 sed -i '/^patches:/,$d' apps/gcp-0/llm/kustomization.yaml
 ```
 
-- [ ] **Step 5: the GPU node**
+- [ ] **Step 5: the GPU node and stale cluster comments**
 
 ```bash
 sed -i -e 's/aws-k8s-1\.35-nvidia/aws-k8s-1.37-nvidia/' -e 's/Pinned to EKS 1\.35/Follows the cluster version/' infrastructure/base/karpenter-nodepools-gpu/gpu-l4-ec2nc.yaml
 sed -i 's/nvidia.com\/gpu: "4"/nvidia.com\/gpu: "1"/' infrastructure/base/karpenter-nodepools-gpu/gpu-l4-nodepool.yaml
 ```
+
+Also clean the stale 4-model / always-warm FIM comments in `infrastructure/base/karpenter-nodepools-gpu/gpu-l4-nodepool.yaml` and the stale 4-model / preload / "no KEDA on gcp-0" comments in `clusters/gcp-0-llm-platform/apps-llm.yaml`.
 
 If plan 2's gate printed `pull mode parallel`, also copy the `userData` block of its `weights-gate-parallel` node class into `gpu-l4-ec2nc.yaml`, under `spec`. If it printed `default`, change nothing. On GCP the ComputeClass stays as it is: image streaming with image volumes is not documented, so the plan does not turn it on.
 
@@ -203,7 +205,7 @@ If plan 2's gate printed `pull mode parallel`, also copy the `userData` block of
     # win, and the old "every new user is an admin" would survive this change.
     - name: ENABLE_PERSISTENT_CONFIG
       value: "false"
-    - name: ENABLE_PASSWORD_AUTH
+    - name: ENABLE_PASSWORD_AUTH  # pragma: allowlist secret
       value: "false"
     - name: ENABLE_LOGIN_FORM
       value: "false"
@@ -223,11 +225,14 @@ The upgrade migrates the database, and v0.13.0 and v0.14.0 both ask for a backup
 - [ ] **Step 7: promptfoo stops running at night.** In `tooling/base/promptfoo/cronjob.yaml`, add above `schedule`:
 
 ```yaml
-  # Started by hand after a model or engine change: a nightly run would start a GPU every night.
+  # Manual only (started by hand after a model or engine change): a nightly run would start a GPU
+  # every night. Wake the model first (scripts/ops/wake-model.sh) before creating a Job from this CronJob.
   suspend: true
 ```
 
-- [ ] **Step 8: test and commit**
+- [ ] **Step 8: bump `HOST_REF`, test and commit**
+
+Ensure CNREF has already bumped `crossplane-configuration` to `v0.10.0` (safe while `llm-platform` is `suspend: true` and the host has no `InferenceService` claims), and bump `HOST_REF` to that CNREF commit before running `task check` so `validate-manifests.sh` validates `gemma-4-26b.yaml` against the v0.10.0 XRD schema.
 
 Run: `task check`
 Expected: exit 0; the new suite prints 14 `ok` lines.
@@ -343,12 +348,12 @@ tests:
         value: "node-7f3a"
 ```
 
-- [ ] **Step 2: generate the long input.** In `cronjob.yaml`, after `cp /suite/promptfooconfig.yaml …`:
+- [ ] **Step 2: generate the long input.** In `cronjob.yaml`, after `cp /suite/promptfooconfig.yaml …` (escape every `$i` as `$${i}` so Flux `postBuild` `envsubst` does not strip it to an empty string):
 
 ```sh
 { echo "Which node lost its disk? Answer with its name only."; i=0
-  while [ $i -lt 1400 ]; do i=$((i + 1))
-    [ $i = 640 ] && echo "line $i kernel: node-7f3a: disk nvme1n1 removed" || echo "line $i kubelet: node-$((i % 90 + 100)): probe succeeded"
+  while [ $${i} -lt 1400 ]; do i=$((i + 1))
+    [ $${i} = 640 ] && echo "line $${i} kernel: node-7f3a: disk nvme1n1 removed" || echo "line $${i} kubelet: node-$((i % 90 + 100)): probe succeeded"
   done; } > /work/long-input.txt
 ```
 
@@ -463,8 +468,8 @@ Run: `bash scripts/ci/tests/test-serving-alerts.sh`
 Expected: `AssertionError: LLMReplicaScaleDownToZero is still here`.
 
 - [ ] **Step 2: change the rules**
-  - `vmrule-llm-slo.yaml`: delete the alert `LLMReplicaScaleDownToZero`. Zero replicas is now the normal state.
-  - `vmrule-ai-fleet.yaml`: delete `LLMPlatformSemanticRouterDown` and `PromptfooStale`, and correct the two sentences of `PromptfooRegression` that say "nightly" and "Semantic Router". Put this where the router's alert was:
+  - `vmrule-llm-slo.yaml`: delete the alert `LLMReplicaScaleDownToZero` (zero replicas is now the normal state); update `LLMQueueDepthSustained` to drop the stale `runningRatioThreshold`/`cacheUtilizationThreshold` wording (lines 31–32); update Plan 3's comment referencing `LLMReplicaScaleDownToZero` to point to `InferenceServiceNotStarting`.
+  - `vmrule-ai-fleet.yaml`: delete `LLMPlatformSemanticRouterDown` and `PromptfooStale`, and in `PromptfooRegression` fix the two sentences saying "nightly" and "Semantic Router" plus replace the broken `dashboard` link (`/d/llm-routing`, line 69) with `/d/ai-overview`. Put this where the router's alert was:
 
 ```yaml
         - alert: LLMGpuNodeOnDemand
@@ -484,7 +489,12 @@ Expected: `AssertionError: LLMReplicaScaleDownToZero is still here`.
               ask for spot, or keep it and accept the price.
 ```
 
-- [ ] **Step 3: add three panels** to `grafana-dashboard.yaml`, after the panels of the row "Fleet at a glance". Move the rows below down by 4.
+- [ ] **Step 3: update and add panels** in `grafana-dashboard.yaml`.
+  - Update three existing panels:
+    - Panel 2 (`Active models`): remove the red threshold at 0 replicas (0 is the normal stopped state).
+    - Panel 22 (`Generation tokens/s by model`): drop `"L4 typically delivers ~20-25 tok/s for an 8B fp16 model."` from its description.
+    - Panel 31 (`TTFT p95`): replace `"Cold-start spikes indicate KEDA wake-up."` — cold starts fail fast with HTTP 503 while KEDA wakes the model rather than producing a TTFT spike.
+  - Add three panels after the row "Fleet at a glance" and move the rows below down by 4. Use `[14d:5m]` to match `vmsingle`'s 14-day retention (or `$__range`), with `or vector(0)` so an idle cluster shows `0` instead of No Data:
 
 ```json
 { "id": 6, "type": "stat", "title": "Time spent starting (last hour)",
@@ -492,14 +502,14 @@ Expected: `AssertionError: LLMReplicaScaleDownToZero is still here`.
   "datasource": { "type": "prometheus", "uid": "$${datasource}" }, "gridPos": { "h": 4, "w": 8, "x": 0, "y": 5 },
   "targets": [{ "refId": "A", "legendFormat": "{{deployment}}", "expr": "sum_over_time(((kube_deployment_spec_replicas{namespace=\"llm\",deployment=~\"xplane-.*\"} - on (deployment) group_left () kube_deployment_status_replicas_available{namespace=\"llm\",deployment=~\"xplane-.*\"}) > bool 0)[1h:30s]) * 30" }],
   "fieldConfig": { "defaults": { "unit": "s" } } },
-{ "id": 7, "type": "stat", "title": "GPU hours (30 days)",
+{ "id": 7, "type": "stat", "title": "GPU hours (14 days)",
   "datasource": { "type": "prometheus", "uid": "$${datasource}" }, "gridPos": { "h": 4, "w": 8, "x": 8, "y": 5 },
-  "targets": [{ "refId": "A", "expr": "sum_over_time(sum(kube_node_status_allocatable{resource=\"nvidia_com_gpu\"})[30d:5m]) / 12" }],
+  "targets": [{ "refId": "A", "expr": "(sum_over_time(sum(kube_node_status_allocatable{resource=\"nvidia_com_gpu\"})[14d:5m]) / 12) or vector(0)" }],
   "fieldConfig": { "defaults": { "unit": "h", "decimals": 1 } } },
-{ "id": 8, "type": "stat", "title": "GPU cost (30 days, estimate)",
-  "description": "GPU hours at the L4 on-demand price in eu-west-3, so an upper bound: spot was about nine times cheaper in December 2026.",
+{ "id": 8, "type": "stat", "title": "GPU cost (14 days, estimate)",
+  "description": "GPU hours at the AWS L4 (g6.xlarge) on-demand price in eu-west-3 ($1.02/h): an AWS upper bound (spot was about nine times cheaper in December 2026; GCP L4 pricing differs).",
   "datasource": { "type": "prometheus", "uid": "$${datasource}" }, "gridPos": { "h": 4, "w": 8, "x": 16, "y": 5 },
-  "targets": [{ "refId": "A", "expr": "sum_over_time(sum(kube_node_status_allocatable{resource=\"nvidia_com_gpu\"})[30d:5m]) / 12 * 1.02" }],
+  "targets": [{ "refId": "A", "expr": "(sum_over_time(sum(kube_node_status_allocatable{resource=\"nvidia_com_gpu\"})[14d:5m]) / 12 * 1.02) or vector(0)" }],
   "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 2 } } }
 ```
 
@@ -518,6 +528,7 @@ git add -A && git commit -m "feat(observability): show cold starts and GPU hours
 
 **Files:**
 - Create: `examples/serving/demo/{tasks.sh,bakeoff.sh,repo/}`, `scripts/ops/wake-model.sh`
+- Modify: `scripts/ci/host-profile.sh`
 - Test: `scripts/ci/tests/test-serving-demo-tasks.sh`, `scripts/ci/tests/test-wake-model.py`
 
 **Interfaces:**
@@ -572,7 +583,7 @@ answers, seen = [], []
 class Gateway(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["content-length"]))
-        seen.append(self.headers.get("authorization"))
+        seen.append((self.path, self.headers.get("authorization")))
         self.send_response(answers.pop(0) if len(answers) > 1 else answers[0])
         self.end_headers()
 
@@ -585,18 +596,20 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 failed = 0
 
 
-def check(name, codes, want_rc, want_calls, limit="30"):
+def check(name, codes, want_rc, want_calls, limit="30", suffix="/v1"):
     global failed
     answers[:], seen[:] = codes, []
-    r = subprocess.run([str(SCRIPT), f"http://127.0.0.1:{server.server_port}/v1", "m"], capture_output=True, text=True,
+    r = subprocess.run([str(SCRIPT), f"http://127.0.0.1:{server.server_port}{suffix}", "m"], capture_output=True, text=True,
                        env={**os.environ, "MODEL_KEY": "k", "WAKE_INTERVAL_SECONDS": "0", "WAKE_TIMEOUT_SECONDS": limit})
-    good = r.returncode == want_rc and len(seen) == want_calls and set(seen) == {"Bearer k"}
+    good = r.returncode == want_rc and len(seen) == want_calls and set(seen) == {("/v1/chat/completions", "Bearer k")}
     failed += not good
     print("ok   " if good else "FAIL ", name, "" if good else (r.returncode, seen, r.stderr))
 
 
-check("a 503 is retried until 200", [503, 503, 200], 0, 3)
+check("a 503 is retried until 200", [503, 503, 200], 0, 3, suffix="/v1/")
 check("a bad key stops at once", [401], 1, 1)
+check("a bad request stops at once", [400], 1, 1)
+check("a rate limit stops at once", [429], 1, 1)
 check("it gives up at the limit", [503], 1, 1, limit="0")
 sys.exit(failed)
 ```
@@ -812,7 +825,7 @@ echo "$model: $pass/$total. Transcripts: $out"
 # Starts a stopped model: sends one small request, then waits until the model answers.
 #   MODEL_KEY=<your key> wake-model.sh <base URL ending in /v1> <model>
 set -euo pipefail
-url=${1:?base URL}; model=${2:?model}; : "${MODEL_KEY:?your personal key}"
+url=${1:?base URL}; url=${url%/}; model=${2:?model}; : "${MODEL_KEY:?your personal key}"
 limit=${WAKE_TIMEOUT_SECONDS:-1200}; start=$(date +%s)
 body=$(printf '{"model":"%s","max_tokens":1,"messages":[{"role":"user","content":"ping"}]}' "$model")
 while :; do
@@ -822,16 +835,18 @@ while :; do
   took=$(($(date +%s) - start))
   case $code in
     200) echo "$model answered after ${took}s"; exit 0 ;;
-    401 | 403 | 404) echo "HTTP $code: check the key and the model name" >&2; exit 1 ;;
+    400 | 401 | 403 | 404 | 429) echo "HTTP $code: request rejected (check the URL, key, model name or rate limit)" >&2; exit 1 ;;
   esac
   [ "$took" -lt "$limit" ] || { echo "$model did not answer within ${limit}s (last HTTP $code)" >&2; exit 1; }
   echo "${took}s: HTTP $code, waiting"; sleep "${WAKE_INTERVAL_SECONDS:-10}"
 done
 ```
 
+Also add `examples` to both directory lists (`for d in ...` and `git ls-files -z -- ...`) in `scripts/ci/host-profile.sh` so `test-serving-demo-tasks.sh` finds `examples/serving/demo/tasks.sh` inside `.composite/` during `task check`.
+
 - [ ] **Step 4: run the tests and commit**
 
-Expected: four `ok    task <n>` lines and three `ok` lines. Then `task check` exits 0.
+Expected: four `ok    task <n>` lines and five `ok` lines. Then `task check` exits 0.
 
 ```bash
 git add -A && git commit -m "feat(serving): add the demo tasks, a bake-off runner and a wake script"
@@ -907,21 +922,26 @@ cmd=${1:?render, start or stop}; m=${2:?model}
 stable=vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
 pool=gpu-l4; mem=10Gi; memlimit=13Gi
 case $m in
-  gemma) image=$stable; repo=RedHatAI/gemma-4-26B-A4B-it-NVFP4; rev=3915921bd348e2f4007df67d52eda3fc942f4bc9
+  gemma) image=$stable; repo=RedHatAI/gemma-4-26B-A4B-it-NVFP4
+    rev=3915921bd348e2f4007df67d52eda3fc942f4bc9 # pragma: allowlist secret
     args=(--language-model-only --max-model-len=65536 --max-num-seqs=4 --enable-auto-tool-choice
       --tool-call-parser=gemma4 --reasoning-parser=gemma4
       --chat-template=/vllm-workspace/examples/tool_chat_template_gemma4.jinja
       '--default-chat-template-kwargs={"enable_thinking": true}') ;;
   muse) image=vllm/vllm-openai@sha256:7c2f42c2f79cecbca77046bd57f0c61c43295b1d7d48cf63148d7b190f49940f # tag muse-glimmer-15
-    repo=meta-models/Muse-Glimmer-1.5-30B-NVFP4; rev=10be8b0abc62ea899ac715f7d9ad29517b203604
+    repo=meta-models/Muse-Glimmer-1.5-30B-NVFP4
+    rev=10be8b0abc62ea899ac715f7d9ad29517b203604 # pragma: allowlist secret
+    # Before running, pin meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant's commit SHA in draft_revision.
     args=(--generation-config=auto --language-model-only --max-model-len=65536 --max-num-seqs=4
       --enable-auto-tool-choice --tool-call-parser=muse --reasoning-parser=muse
       '--speculative-config={"method":"dflash","model":"meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant","num_speculative_tokens":15}') ;;
-  devstral) image=$stable; repo=cyankiwi/Devstral-Small-2-24B-Instruct-2512-AWQ-4bit; rev=bc5b177f48aca71d8600baf69aafc03f1822ec66
+  devstral) image=$stable; repo=cyankiwi/Devstral-Small-2-24B-Instruct-2512-AWQ-4bit
+    rev=bc5b177f48aca71d8600baf69aafc03f1822ec66 # pragma: allowlist secret
     args=(--language-model-only --tokenizer-mode=mistral --kv-cache-dtype=fp8 --max-model-len=40960
       --max-num-seqs=2 --enable-auto-tool-choice --tool-call-parser=mistral) ;;
   nano) image=vllm/vllm-openai@sha256:fe864df2ede66f8e2e750754a997e610721c567ca73dfc682524ee0fc660eca9 # nightly of 2026-12-25
-    repo=mistralai/NemoChonk-Nano-95B-A7B-Preview; rev=001e8a39c5a0559a4da5683056bcc5547f0a2a18
+    repo=mistralai/NemoChonk-Nano-95B-A7B-Preview
+    rev=001e8a39c5a0559a4da5683056bcc5547f0a2a18 # pragma: allowlist secret
     pool=gpu-h100; mem=64Gi; memlimit=128Gi
     args=(--tokenizer-mode=mistral --config-format=mistral --load-format=mistral --max-model-len=131072
       --max-num-seqs=4 --enable-auto-tool-choice --tool-call-parser=mistral --reasoning-parser=mistral
@@ -937,13 +957,15 @@ metadata:
   name: model-lab
   labels: {pod-security.kubernetes.io/enforce: restricted}
 ---
-# Out: DNS, and HTTPS to download the weights. In: nothing; a port-forward comes from the node.
+# Out: DNS, and HTTPS to download the weights. In: kubelet readiness probe (and port-forward) from the node.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata: {name: model-lab, namespace: model-lab}
 spec:
   endpointSelector: {}
-  ingress: [{}]
+  ingress:
+    - fromEntities: [host]
+      toPorts: [{ports: [{port: "8000", protocol: TCP}]}]
   egress:
     - toEndpoints: [{matchLabels: {io.kubernetes.pod.namespace: kube-system, k8s-app: kube-dns}}]
       toPorts: [{ports: [{port: "53", protocol: UDP}, {port: "53", protocol: TCP}]}]
@@ -990,9 +1012,21 @@ Y
 
 case $cmd in
   render) render ;;
-  start) render | kubectl apply -f -
-    kubectl -n model-lab wait "job/$m" --for=jsonpath='{.status.ready}'=1 --timeout=45m ;;
-  stop) kubectl -n model-lab patch "job/$m" --type=merge -p '{"spec":{"suspend":true}}' ;;
+  start)
+    kubectl -n model-lab delete "job/$m" --ignore-not-found --wait=true
+    render | kubectl apply -f -
+    deadline=$(($(date +%s) + 2700))
+    while :; do
+      ready=$(kubectl -n model-lab get "job/$m" -o jsonpath='{.status.ready}' 2>/dev/null || true)
+      failed=$(kubectl -n model-lab get "job/$m" -o jsonpath='{.status.failed}' 2>/dev/null || true)
+      [ "${ready:-0}" -ge 1 ] && break
+      if [ "${failed:-0}" -ge 1 ]; then
+        echo "job/$m failed; see: kubectl -n model-lab logs job/$m" >&2; exit 1
+      fi
+      [ "$(date +%s)" -lt "$deadline" ] || { echo "job/$m not ready after 45m" >&2; exit 1; }
+      sleep 5
+    done ;;
+  stop) kubectl -n model-lab delete "job/$m" --ignore-not-found ;;
   *) echo "render, start or stop" >&2; exit 2 ;;
 esac
 ```
@@ -1035,13 +1069,16 @@ git add -A && git commit -m "feat(serving): add a throwaway lab for candidate mo
 
 Record every output in `docs/runbooks/serving/results-aws-0-<date>.md`. The bake-off keeps one L4 for about two hours: about $2 on-demand. Stop at the first check that fails and fix it before going on.
 
-- [ ] **Step 1: pin the releases.** One CNREF PR moves `crossplane-configuration` to v0.10.0 and `ai-native-ref` to the release with Tasks 1 to 5. The old claims are invalid under the new API, so both move together.
-
-- [ ] **Step 2: back up the chat data, then resume**
+- [ ] **Step 1: back up OpenWebUI chat data.** Take the SQLite backup *before* bumping the CNREF pin so Flux cannot roll out v0.14.3 and run migrations first:
 
 ```bash
 kubectl -n apps exec deploy/xplane-openwebui -- python3 -c "import sqlite3; s=sqlite3.connect('/app/backend/data/webui.db'); d=sqlite3.connect('/tmp/webui.db'); s.backup(d)"   # only if it already runs
 kubectl -n apps exec deploy/xplane-openwebui -- cat /tmp/webui.db > ~/webui-backup.db   # chat history: keep it out of Git
+```
+
+- [ ] **Step 2: pin `ai-native-ref` and resume `llm-platform`.** Confirm `crossplane-configuration` is already at `v0.10.0` in CNREF (bumped before Task 1) and that Plan 2 Task 8 (`models-pvc.yaml`, `s3-bucket.yaml`, `hf-token-externalsecret.yaml` removed) and Plan 3 Task 10 (`apps/base/ai/llm/ai-gateway-routes/` removed) are included in the ANR release so Flux does not reconcile deleted Qwen routes or missing EFS handles. Open a CNREF PR pinning `ai-native-ref` to the release with Tasks 1 to 5, merge it, then resume:
+
+```bash
 flux resume kustomization llm-platform -n flux-system
 kubectl -n llm get inferenceservice,scaledobject,deploy,pod
 ```
@@ -1112,13 +1149,13 @@ Expected: `task 1: done` at least 4 times out of 5.
 
 **Files:**
 - Create: `website/content/docs/serving/demo.md`, two decision records
-- Modify: `website/content/docs/serving/{_index,ai-gateway,autoscaling-and-gpu,coding-clients,observability}.md`, `website/content/docs/reference/inference-service.md`, `website/content/docs/status.md`, records 0003, 0004, 0021 and 0050, `clusters/*-llm-platform/README.md`
-- Delete: `docs/architecture/llm-platform.drawio` and its exported image, if nothing links to them after the rewrite
+- Modify: `website/content/docs/serving/{_index,ai-gateway,autoscaling-and-gpu,coding-clients,observability}.md`, `website/content/docs/reference/inference-service.md`, `website/content/docs/status.md`, `website/layouts/home.html`, `website/content/docs/decisions/_index.md`, records 0003, 0004, 0021 and 0050, `README.md`, `clusters/*-llm-platform/README.md`
+- Delete: `docs/architecture/llm-platform.drawio` and `website/static/images/diagrams/llm-platform-{1,2,3}.svg` (also inspect `website/static/images/diagrams/ai-platform-2.svg` for stale components)
 
 - [ ] **Step 1: find every stale sentence**
 
 ```bash
-git grep -nIiE 'semantic router|MoM|envoy|S3 Files|FUSE|qwen|llama ?guard|endpoint picker|30.{0,4}90 s|HF_TOKEN|preload' -- website/content/docs clusters README.md | grep -v /decisions/
+git grep -nIiE 'semantic router|MoM|envoy|S3 Files|FUSE|qwen|llama ?guard|endpoint picker|30.{0,4}90 s|HF_TOKEN|preload' -- website/content/docs website/layouts/home.html clusters README.md | grep -v /decisions/
 ```
 
 Expected now: many lines. After step 3: none.
@@ -1151,23 +1188,25 @@ The claim is ready and there is no pod. A stopped model costs nothing.
 ## 2. Wake it
 
 ```bash
-MODEL_KEY=<your key> scripts/ops/wake-model.sh https://llm.<your-domain>/v1 xplane-gemma-4-26b
+export MODEL_KEY=<your key>
+scripts/ops/wake-model.sh https://llm.<your-domain>/v1 xplane-gemma-4-26b
 ```
 
-The first request gets an error at once and starts the model. In a second terminal, watch the node and the pod arrive:
+The first request gets an error at once and starts the model. In a second terminal, watch the GPU node and the model pod arrive separately (nodes do not carry the model label):
 
 ```bash
-kubectl get nodes,pods -A -l app.kubernetes.io/name=xplane-gemma-4-26b --watch
+kubectl get nodes -l karpenter.sh/nodepool=gpu-l4 --watch            # on GCP: -l cloud.google.com/compute-class=gpu-l4
+kubectl -n llm get pods -l app.kubernetes.io/name=xplane-gemma-4-26b --watch
 ```
 
 ## 3. Give it a task
 
 ```bash
 prompt=$(examples/serving/demo/tasks.sh new 1 /tmp/shop)
-cd /tmp/shop && opencode run -m ogenki/xplane-gemma-4-26b "$prompt"
+cd /tmp/shop && opencode run --auto -m ogenki/xplane-gemma-4-26b "$prompt"
 ```
 
-The repository has one failing test. OpenCode reads the code, corrects it and runs the tests. Check the result from the platform's repository:
+`--auto` runs edits and tests unattended in `/tmp/shop` (matching the Task 6 verification loop); omit it to approve each tool call interactively. The repository has one failing test. OpenCode reads the code, corrects it and runs the tests. Check the result from the platform's repository:
 
 ```bash
 examples/serving/demo/tasks.sh check 1 /tmp/shop
@@ -1186,7 +1225,7 @@ Remove the annotation to let requests start it again.
 
 After step 2 of the page, add one sentence with the median and the worst cold start of Task 6.
 
-- [ ] **Step 3: rewrite the five serving pages and the reference**
+- [ ] **Step 3: rewrite the five serving pages, site chrome, and the reference**
 
 | Page | It must say |
 |---|---|
@@ -1194,7 +1233,7 @@ After step 2 of the page, add one sentence with the median and the worst cold st
 | `ai-gateway.md` | agentgateway; one key per person or tool; the order key, limit, model; hourly token limits per client, in memory, per replica; Chat Completions, Messages and Responses |
 | `autoscaling-and-gpu.md` | What wakes and stops a model; the three `paused-replicas` commands of plan 1; measured cold start; one GPU, spot first; what an interruption does |
 | `coding-clients.md` | OpenCode first, with the block below; Claude Code through `ANTHROPIC_AUTH_TOKEN`; "ask for your own key", never a shared one; OpenWebUI accounts wait for approval |
-| `observability.md` | The new panels and alerts of plans 1, 3 and 4; the acceptance suite and how to start it |
+| `observability.md` | The new panels and alerts of plans 1, 3 and 4; the acceptance suite is manual (`suspend: true`) and requires waking the model first before creating a Job |
 | `reference/inference-service.md` | The fields of `crossplane-configuration`'s `apis/inferenceservice/definition.yaml` at v0.10.0 |
 
 ```json
@@ -1214,7 +1253,7 @@ After step 2 of the page, add one sentence with the median and the worst cold st
 }
 ```
 
-In `status.md`, `llm-platform` becomes "one model on a spot L4, stopped until the first request", and the "Known serving gaps" row keeps only the limits listed above.
+Also update `website/layouts/home.html`, `website/content/docs/decisions/_index.md`, `README.md`, and `status.md`: in `status.md`, update `llm-platform` ("one model on a spot L4, stopped until the first request"), the `ai-gateway` row, the "Known serving gaps" row (keep only the limits listed above), and the Future Roadmap. Preserve existing heading anchors `#turning-it-on`, `#opencode`, `#known-gaps`, and `#gpu-sharing`, and keep exact ISO dates inside `docs/runbooks/serving/results-<cloud>-<date>.md` and front matter `lastVerified` (not site prose) so `check-reader-first.py` passes `task docs`.
 
 - [ ] **Step 4: decision records.** Take the next two free numbers after checking both sequences:
 
@@ -1244,7 +1283,8 @@ git add -A && git commit -m "docs(serving): describe the one-model platform and 
 
 ### Task 8: OWNER. The gcp-0 session
 
-- [ ] Check the quota `GPUS_ALL_REGIONS` is at least 1, then repeat Task 6 without step 3 (the lab is AWS only) and without the OpenWebUI checks (it runs on AWS only). The node commands use `cloud.google.com/compute-class=gpu-l4` instead of the Karpenter label.
+- [ ] Check the quota `GPUS_ALL_REGIONS` is at least 1, and ensure CNREF's `infrastructure/gcp-0/computeclass/gpu-l4.yaml` sets `bootDiskSizeGb: 120` (and verify `g2-standard-4` allocatable memory fits the claim's 10Gi request / 13Gi limit).
+- [ ] Repeat Task 6 without step 1, step 3 (the lab is AWS only), or the OpenWebUI sign-in check in step 7 (OpenWebUI runs on AWS only). Use `cloud.google.com/compute-class=gpu-l4` instead of the Karpenter label for node commands, and read `gke-gcp-0-vars` (not `eks-aws-0-vars`) for the Kyverno admission check.
 - [ ] Record the node's real taints, and correct the `UNVERIFIED` comment in CNREF's `infrastructure/gcp-0/computeclass/gpu-l4.yaml`.
 - [ ] Commit `docs/runbooks/serving/results-gcp-0-<date>.md`, and add GCP's cold start to the demo page. Until then `status.md` says GCP is experimental.
 

@@ -81,7 +81,7 @@ spec:
 - Creating a claim may start a pod for a few seconds, until KEDA sets the replicas to zero.
 - A request while the model is off gets an immediate 503. No retry is configured at the gateway.
 - **To prove first:** the counter's series appears only with the first request, and an increase over a brand-new series can read as zero. The plan tests the exact query on VictoriaMetrics in a local cluster. If no query works reliably, the fallback is a manual start with automatic stop (S4 is then revisited with the owner).
-- The startup probe allows 15 minutes, because the image pull is not included but loading and compilation are. Spec 4 measures the real time and lowers it.
+- The startup probe allows 15 minutes, because the image pull is not included but loading and compilation are. `startupProbe` is not exposed per-claim, so lowering it after Spec 4's measurements is a follow-up composition bump (`v0.10.1`).
 
 ### Status
 
@@ -91,7 +91,7 @@ Crossplane already reports `Synced`. The composition adds one condition, `Servin
 
 With `gateway.enabled`, the composition renders `agentgateway.dev/v1alpha1` objects in the claim's namespace, attached to Gateway `ai-gateway` in namespace `ai-gateway` (spec 3):
 
-- One `AgentgatewayModel` with `provider: Custom`, `custom.backendRef` on the vLLM Service, and the formats `Completions`, `Messages` and `Responses`.
+- One `AgentgatewayModel` with `provider: Custom`, `custom.backendRef` on the vLLM Service, with format `Completions` (agentgateway translates `/v1/messages` and `/v1/responses`).
 - One `AgentgatewayModel` per adapter. With canaries, a public weighted virtual model carries the claim's name and points at internal concrete models.
 - With `completions: true`, one `HTTPRoute` for `/v1/completions` and the `AgentgatewayBackend` it needs. The path carries no model name, so only one claim per gateway can enable it. Spec 3's listener therefore admits both `AgentgatewayModel` and `HTTPRoute`.
 

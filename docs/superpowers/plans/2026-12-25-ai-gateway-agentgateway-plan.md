@@ -75,7 +75,7 @@ With the pinned v1.8.1 proxy, **standalone**, not through the controller:
 
 **Interfaces:**
 - Produces: `Gateway/ai-gateway` in namespace `ai-gateway`, port 8080; policies `clients` and `frontend`; key Secrets selected by `ai-gateway.ogenki.io/api-key: "true"`; metric labels `client` and `requested_model`.
-- `workload.yaml` holds the objects plan 1's composition must render for a claim: `AgentgatewayModel` per model, a public weighted one for canaries, and for `completions: true` an `AgentgatewayBackend` **and** an `HTTPRoute`.
+- `workload.yaml` holds the objects plan 1's composition must render for a claim: `AgentgatewayModel` per model, a public weighted one for canaries, and for `completions: true` an `AgentgatewayBackend` **and** an `HTTPRoute`. Align or verify Proof 4 against Plan 1b's canary pattern (`Internal` concrete models with `match.model: <claim>` + `Public` `virtualModel`).
 
 - [ ] **Step 1: write the fake model server**, `fake_llm.py`
 
@@ -158,7 +158,9 @@ def check(name, ok, detail=""):
 
 
 def http(url, body=None, key=None, **headers):
-    h = {"content-type": "application/json", **{k.replace("_", "-"): v for k, v in headers.items()}}
+    h = {k.replace("_", "-"): v for k, v in headers.items()}
+    if body is not None:
+        h.setdefault("content-type", "application/json")
     if key:
         h["authorization"] = f"Bearer {key}"
     req = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None, h)
@@ -188,6 +190,13 @@ def series(name):
 
 
 def main():
+    # Empty-body GET: proves json(request.body).model in policy.yaml does not break GET.
+    code, body = http(f"{GW}/v1/models", key="k-alice")
+    ids = {m["id"] for m in json.loads(body).get("data", [])} if code == 200 else set()
+    check("1 GET /v1/models lists public models only",
+          code == 200 and {"qwen", "asleep", "tier-frontier"} <= ids and not ({"qwen-base", "qwen-lora"} & ids), (code, body))
+    check("5 GET /v1/models without a key is 401", http(f"{GW}/v1/models")[0] == 401)
+
     openai_tool = {"type": "function", "function": {"name": "read_file", "parameters": TOOL}}
     code, body = chat("qwen", "k-alice", stream=True, stream_options={"include_usage": True}, tools=[openai_tool])
     check("1 streamed chat with a tool call", code == 200 and '"read_file"' in body and "[DONE]" in body, (code, body))
@@ -203,10 +212,15 @@ def main():
           code == 200 and all(s in body for s in ("message_start", '"tool_use"', "read_file", "message_stop")), (code, body))
 
     before = len(seen())
-    codes = [http(f"{GW}{p}", {"model": "qwen", "messages": [], "prompt": ""}, k)[0]
-             for p in ("/v1/chat/completions", "/v1/messages", "/v1/completions") for k in (None, "k-wrong")]
+    codes = [http(f"{GW}{p}", {"model": m, "messages": [], "prompt": ""}, k)[0]
+             for p, m in (("/v1/chat/completions", "qwen"), ("/v1/chat/completions", "asleep"),
+                          ("/v1/messages", "qwen"), ("/v1/completions", "qwen-base"))
+             for k in (None, "k-wrong")]
     check("5 no key and a wrong key are 401", set(codes) == {401}, codes)
     check("5 no refused call reached a model", len(seen()) == before, len(seen()) - before)
+    asleep_reqs = [(lb, v) for lb, v in series("agentgateway_requests_total")
+                   if "asleep" in lb.get("backend", "") and v > 0]
+    check("5 refused calls left stopped model backend counter at 0", not asleep_reqs, asleep_reqs)
 
     for _ in range(200):
         chat("qwen", "k-bulk")
@@ -222,6 +236,8 @@ def main():
     # run.sh lowered the limits to 150 (tier-frontier) and 100000 tokens an hour.
     codes = [chat("tier-frontier", "k-alice")[0] for _ in range(2)]
     check("6 over its tier-frontier limit, alice gets 429", codes == [200, 429], codes)
+    rl_429 = sum(v for lb, v in series("agentgateway_requests_total") if lb.get("status") == "429")
+    print(f"  rate-limit 429 metric count: {rl_429} (if 0, adjust Task 7 panel 51 description)")
     check("6 bob does not", chat("tier-frontier", "k-bob")[0] == 200)
     check("6 alice's self-hosted limit is separate", chat("qwen", "k-alice")[0] == 200)
 
@@ -278,6 +294,8 @@ yaml.safe_dump_all(docs, sys.stdout, sort_keys=False)
 ```yaml
 # What an InferenceService claim renders (plan 1), over one fake server, plus the keys
 # External Secrets would write. `asleep` is a Service with no endpoint: a model at zero.
+# Note (Proof 4): verify/align with Plan 1b's canary pattern (Internal concrete models with
+# match.model: <claim> + Public virtualModel) so the k3d proof matches the real composition.
 apiVersion: v1
 kind: Service
 metadata: {name: fake-llm, namespace: llm}
@@ -738,7 +756,7 @@ Expected: every model `Accepted=True`, no `FAIL`, last lines `PASS` and the remo
 | 2 | Only autocomplete is affected. Report it, continue without `completions: true` |
 | A model not `Accepted` with `NotAllowedByListeners` | Cross-namespace attachment. Check the listener's `allowedRoutes` first; no `ReferenceGrant` is needed for a `parentRef` |
 
-- [ ] **Step 13: keep the evidence and commit.** Add the versions, the date and the printed wake-up label to this plan under "Measured".
+- [ ] **Step 13: keep the evidence and commit.** Add the versions, the date, the printed wake-up label and the 429 metric count to this plan under "Measured".
 
 ```bash
 git add scripts/ops/k8s/ai-gateway-proof infrastructure/base/ai-gateway docs/superpowers/plans
@@ -753,7 +771,7 @@ git commit -m "feat(ai-gateway): add the agentgateway gateway and its k3d proofs
 
 **Files:**
 - Create: `namespaces/base/ai-gateway.yaml`, `opentofu/{aws,gcp}/openbao/management/policies/ai-gateway-keys.hcl`
-- Modify: `namespaces/base/kustomization.yaml`, `infrastructure/base/gapi/platform-tailscale-general-gateway.yaml`, `infrastructure/base/crossplane/rbac/aggregate-rbac.yaml`, `opentofu/{aws,gcp}/openbao/management/policies.tf`, `opentofu/aws/eks/configure/openbao.tf`, `opentofu/gcp/gke/configure/openbao.tf`, `scripts/ci/flux-schema/{ai-boundary.yaml,assert-cloud-shape.py,gen-catalog.sh}`, `.policy.yml`
+- Modify: `namespaces/base/kustomization.yaml`, `infrastructure/base/gapi/platform-tailscale-general-gateway.yaml`, `infrastructure/base/crossplane/rbac/aggregate-rbac.yaml`, `opentofu/{aws,gcp}/openbao/management/policies.tf`, `opentofu/aws/eks/configure/openbao.tf`, `opentofu/gcp/gke/configure/openbao.tf`, `scripts/ci/flux-schema/{ai-boundary.yaml,assert-cloud-shape.py,gen-catalog.sh}`, `scripts/ci/check-policy-gate-coverage.sh`, `.policy.yml`, `.gitignore`
 - Test: `scripts/ci/tests/test-openbao-agent-mounts.sh`
 
 **Interfaces:**
@@ -844,7 +862,7 @@ Add `- ai-gateway` before `- apps` in `platform-tailscale-general`'s namespace l
     verbs: ["*"]
 ```
 
-- [ ] **Step 4: the boundary and the gates.** They must accept the tree both with and without the Envoy stack.
+- [ ] **Step 4: the boundary, `.gitignore`, policy guardrails and gates.** They must accept the tree both with and without the Envoy stack.
 
 ```bash
 sed -i -e 's/(ai-gateway|llm-platform|agent-platform)\//(agentgateway-system|ai-gateway|llm-platform|agent-platform)\//' \
@@ -853,9 +871,14 @@ sed -i -e 's/(ai-gateway|llm-platform|agent-platform)\//(agentgateway-system|ai-
 sed -i 's/(ai-gateway|llm-platform)\\\.yaml/(agentgateway-system|ai-gateway|llm-platform)\\.yaml/' .policy.yml
 sed -i -e '/"overlay-infrastructure-gcp-0-\(envoy-ai-gateway\|envoy-gateway\|vllm-semantic-router\)\.yaml",/d' \
   -e 's/|envoy-ai-gateway|envoy-gateway|vllm-semantic-router)/|ai-gateway|envoy-ai-gateway|envoy-gateway|vllm-semantic-router)/' \
-  -e 's#^UMBRELLAS = (#&"clusters/gcp-0-agentgateway-system", #' scripts/ci/flux-schema/assert-cloud-shape.py
+  scripts/ci/flux-schema/assert-cloud-shape.py
 git diff --stat
 ```
+
+- Do **not** add `"clusters/gcp-0-agentgateway-system"` to `UMBRELLAS` in `assert-cloud-shape.py` yet: the directory does not exist until Release B, so adding it here breaks PR 2 and Release A CI. Task 9 (PR 5) adds it alongside the umbrella.
+- Add `/clusters/*-agentgateway-system/` and `/infrastructure/*/ai-gateway/` to `.gitignore` (required by `ai-overlay.sh`; Task 10 Step 5 prunes the deleted Envoy entries).
+- In `.policy.yml`, also add `ai-gateway-keys.hcl` (under the OpenBao policy path patterns) and `^clusters/[^/]+-agentgateway-system/` (alongside the other AI umbrella directory rules).
+- In `scripts/ci/check-policy-gate-coverage.sh`, also scan `clusters/*-agentgateway-system/*.yaml`.
 
 In `check_gcp0_secrets`, change `if es is None:` for `ai-gateway-api-keys` to `if es is None and not docs: pass` followed by `elif es is None:`. In `gen-catalog.sh`, wrap each of the four Agent Router blocks (read lines 87-102, render 222-228, extract 261, verify 288-291) in:
 
@@ -882,11 +905,11 @@ The owner applies the two OpenTofu stacks (`openbao/management`, then `eks/confi
 ### Task 3: make the controller safe to move (release A)
 
 **Files:**
-- Modify: `HOST_REF`, `HOST-CONTRACT.md`, `clusters/{aws-0,gcp-0}-agent-platform/infrastructure-agentgateway.yaml`
+- Modify: `HOST_REF`, `HOST-CONTRACT.md`, `clusters/{aws-0,gcp-0}-agent-platform/infrastructure-agentgateway.yaml`, `clusters/{aws-0,gcp-0}-ai-gateway/flux-sources-ai.yaml`
 - Create: `scripts/ops/k8s/ai-gateway-proof/handover.sh`
 
 **Interfaces:**
-- Produces: Kustomization `agentgateway` carrying `deletionPolicy: Orphan` and the annotation `kustomize.toolkit.fluxcd.io/prune: disabled`. Task 4 moves the file with both.
+- Produces: Kustomization `agentgateway` carrying `deletionPolicy: Orphan` and `kustomize.toolkit.fluxcd.io/prune: disabled`, plus `ai-sources` carrying `kustomize.toolkit.fluxcd.io/prune: disabled` so it is not transiently deleted/recreated during handover. Task 4 moves both files intact.
 
 - [ ] **Step 1: write the handover proof**, `handover.sh`
 
@@ -976,19 +999,21 @@ Expected: `prepared=yes crd_kept=yes object_kept=gw.proof.ogenki.io/live owner=s
 
 If the second run loses the CRD, stop: do not make release B.
 
-- [ ] **Step 3: prepare the real child**, on both clouds
+- [ ] **Step 3: prepare the real children**, on both clouds
 
 ```bash
 for c in aws-0 gcp-0; do
   sed -i -e 's#^  namespace: flux-system$#&\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune: disabled#' \
     -e 's#^  prune: true$#&\n  deletionPolicy: Orphan#' clusters/$c-agent-platform/infrastructure-agentgateway.yaml
+  sed -i 's#^  namespace: flux-system$#&\n  annotations:\n    kustomize.toolkit.fluxcd.io/prune: disabled#' \
+    clusters/$c-ai-gateway/flux-sources-ai.yaml
 done
 git diff clusters
 ```
 
-Expected: three added lines per file.
+Expected: three added lines in each `infrastructure-agentgateway.yaml`, and two (`annotations` + `prune: disabled`) in each `flux-sources-ai.yaml` to prevent transient delete/recreate of `Kustomization/ai-sources` during handover.
 
-- [ ] **Step 4: bump the host and the contract.** Put Task 2's merge commit in `HOST_REF`. In `HOST-CONTRACT.md` set the version to 11 and add the row, then edit H1 and H5 to match:
+- [ ] **Step 4: bump the host and the contract.** Put Task 2's merge commit in `HOST_REF`. In `HOST-CONTRACT.md` set the version to `11` (or `12` if Plan 2 merges first) and add the row, then edit H1 and H5 to match:
 
 ```markdown
 | 11 | **Contract version 11** (ai-gateway on agentgateway). H1 Umbrellas adds `agentgateway-system`, which `ai-gateway` and `agent-platform` depend on; `agent-platform` no longer depends on `ai-gateway`. H4: `platform-tailscale-general` admits namespace `ai-gateway`. H5: namespace `ai-gateway`; the JWT role `ai-gateway-keys`, which writes `platform/ai-gateway/clients/` only; `openbao-platform` also serves those keys to `apps` and `promptfoo`. |
@@ -1006,11 +1031,11 @@ git commit -am "feat(agent-platform): keep the agentgateway controller when its 
 The owner releases this as release A. On a running cluster, verify before going on:
 
 ```bash
-kubectl -n flux-system get kustomization agentgateway \
-  -o jsonpath='{.spec.deletionPolicy} {.metadata.annotations.kustomize\.toolkit\.fluxcd\.io/prune}{"\n"}'
+kubectl -n flux-system get kustomization agentgateway ai-sources \
+  -o jsonpath='{range .items[*]}{.metadata.name}: {.spec.deletionPolicy} {.metadata.annotations.kustomize\.toolkit\.fluxcd\.io/prune}{"\n"}{end}'
 ```
 
-Expected: `Orphan disabled`.
+Expected: `agentgateway: Orphan disabled` and `ai-sources:  disabled`.
 
 ---
 
@@ -1481,10 +1506,10 @@ if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
 ```
 
-- [ ] **Step 3: run the tests and see them fail.** The gate imports the host's `yamlcompat`, so it runs in the composite.
+- [ ] **Step 3: run the tests and see them fail.** The gate imports the host's `yamlcompat`, so it runs in the composite. Note: `test-assert-ai-gateway.py` indexes `client-openwebui` and `VMPodScrape/ai-gateway` in its mutation cases, so running it now fails with missing client/scrape objects (`StopIteration`) until Steps 5 and 8 are written; re-run after Steps 5 & 8 (and in Step 12) for the full suite.
 
 Run: `./scripts/ci/host-profile.sh && python3 .composite/scripts/ci/tests/flux-schema/test-assert-ai-gateway.py`
-Expected: `FAIL the committed base passes -- ['AIG3: no client key in the bundle']`.
+Expected (before Steps 5 & 8): `FAIL the committed base passes -- ['AIG3: no client key in the bundle']`, followed by `StopIteration` on the missing `client-openwebui` / `VMPodScrape` objects.
 
 - [ ] **Step 4: the key store**, `clients/store.yaml`
 
@@ -1600,6 +1625,7 @@ spec:
     secret:
       name: client-openwebui
   template:
+    engineVersion: v2
     data:
       api_key: '{{ (index . "openwebui" | fromJson).key }}'
   data:
@@ -1609,6 +1635,8 @@ spec:
           remoteKey: ai-gateway/clients/openwebui
           property: api_key
 ```
+
+Set `template.engineVersion: v2` explicitly on every `PushSecret` (the `sed` loop below carries it to `promptfoo` and `smana`), and verify the `PushSecret` schema against the External Secrets CRD (`validate-manifests.sh` / `task check`).
 
 Then the other two and the list:
 
@@ -1909,7 +1937,7 @@ git add -A && git commit -m "feat(ai-gateway): give each client its own key and 
 -yaml.safe_dump({"groups": [{"name": "platform-cost-alerts", "rules": [near, frontier, fleet]}]},
 +yaml.safe_dump({"groups": [{"name": "platform-cost-alerts", "rules": [near, hosted, fleet]}]},
                 open(os.path.join(out, "rules.yaml"), "w"), sort_keys=False)
-@@ -53,11 +53,13 @@ tests:
+@@ -53,11 +53,20 @@ tests:
      input_series:
 -      - {series: 'gen_ai_client_token_usage_sum{namespace="agent-gateway", gen_ai_original_model="claude-opus-5-5", gen_ai_token_type="input"}', values: '0+1000000x40'}
 +      - {series: 'agentgateway_gen_ai_client_cost_usd_total{namespace="agent-gateway", client="alice"}', values: '0+2x40'}
@@ -1927,6 +1955,13 @@ git add -A && git commit -m "feat(ai-gateway): give each client its own key and 
 -        alertname: FrontierSpendGuardTripped
 +        alertname: HostedModelSpendHigh
          exp_alerts: [{exp_labels: {severity: warning, component: ai}}]
++  - interval: 1m
++    input_series:
++      - {series: 'agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway", client="alice"}', values: '35x40'}
++    alert_rule_test:
++      - eval_time: 10m
++        alertname: HostedModelSpendHigh
++        exp_alerts: [{exp_labels: {severity: warning, component: ai}}]
 --- a/scripts/ci/tests/test-gen-prices.py
 +++ b/scripts/ci/tests/test-gen-prices.py
 @@ -73,3 +73,3 @@ def tree():
@@ -2033,8 +2068,15 @@ sed -i 's#infrastructure/base/llm-gateway/vmrule-llm-gateway.yaml#infrastructure
           # Only hosted models have a price, so this is the hosted spend. 34 USD is the
           # former guard, 20M tokens a day, at the 1.70 USD per million the budgets assume.
           # The gateway's own limits are hourly and per replica: this is the daily signal.
+          # Matches AnthropicFleetNearCap so the first sample of a lazily-created counter is not dropped.
           expr: |
-            sum(increase(agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway"}[24h])) > 34
+            sum(
+              (
+                max_over_time(agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway"}[24h])
+                unless agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway"} offset 24h
+              )
+              or increase(agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway"}[24h])
+            ) > 34
           for: 5m
           labels:
             severity: warning
@@ -2164,7 +2206,7 @@ Then by hand in that file:
 
 - Delete the header comment (lines 1-55 describe Agent Router's exporter), the "Endpoint picker" row (plan 1 removes the feature), and "Envoy" from the description.
 
-In `grafana-dashboard.yaml`, panel 51: `expr` becomes `sum by (status) (rate(agentgateway_requests_total{namespace=\"ai-gateway\"}[5m]))`, legend `{{status}}`, description "Requests reaching ai-gateway, by status. 503 is a stopped model being woken, 401 a bad key, 429 a client over its limit."
+In `grafana-dashboard.yaml`, panel 51: `expr` becomes `sum by (status) (rate(agentgateway_requests_total{namespace=\"ai-gateway\"}[5m]))`, legend `{{status}}`, description "Requests reaching ai-gateway, by status. 503 is a stopped model being woken, 401 a bad key, 429 a client over its limit." If Proof 6 logged `0` for `status="429"` (local rate-limit 429s omitted from `agentgateway_requests_total`), drop the 429 clause from the description and note that 429s appear in access logs instead.
 
 - [ ] **Step 3: replace the alert group.** In `vmrule-llm-slo.yaml`, from `- name: llm-gateway-slo` to the end of the file:
 
@@ -2281,7 +2323,7 @@ git add -A && git commit -m "feat(ai-gateway): read the gateway's own metrics in
 ### Task 8: point the clients at the new gateway (release B)
 
 **Files:**
-- Modify: `apps/base/openwebui/{app,externalsecret-llm-api-key}.yaml`, `tooling/base/promptfoo/{eval-suite-configmap,externalsecret-api-key,network-policy}.yaml`
+- Modify: `apps/base/openwebui/{app,externalsecret-llm-api-key}.yaml`, `tooling/base/promptfoo/{eval-suite-configmap,externalsecret-api-key,network-policy}.yaml`, `infrastructure/base/envoy-ai-gateway/kustomization.yaml`
 
 **Interfaces:**
 - Consumes: Service `ai-gateway.ai-gateway.svc.cluster.local:8080`, OpenBao keys `ai-gateway/clients/{openwebui,promptfoo}`.
@@ -2300,7 +2342,9 @@ done
 git diff apps/base/openwebui tooling/base/promptfoo
 ```
 
-Rewrite the `MoM` comments in `app.yaml:78-92` and `eval-suite-configmap.yaml:10`. If a provider or test names the model `MoM`, use the model the claim serves.
+Rewrite the `MoM` and `Semantic Router` comments in `apps/base/openwebui/app.yaml` (lines 3–4, 78–92, 96–99, and 223–232) and `eval-suite-configmap.yaml:10`. If a provider or test names the model `MoM`, use the model the claim serves.
+
+Remove `httproute.yaml` from `infrastructure/base/envoy-ai-gateway/kustomization.yaml` so `ai-gateway/httproute.yaml` is the sole `HTTPRoute` claiming `llm.${private_domain_name}` during Release B, before Task 9's live test.
 
 - [ ] **Step 2: change the network paths.** In `apps/base/openwebui/app.yaml`, the rule at line 234, and in `tooling/base/promptfoo/network-policy.yaml`, the `envoy-gateway-system` rule:
 
@@ -2340,9 +2384,9 @@ The body says: release A first on a running cluster; the host pin and umbrella g
 
 **Files:**
 - Create: `clusters/{aws-0,gcp-0}/agentgateway-system.yaml`
-- Modify: `clusters/{aws-0,gcp-0}/{ai-gateway,agent-platform}.yaml`, `flux/sources/ocirepo-ai-native-ref.yaml`
+- Modify: `clusters/{aws-0,gcp-0}/{ai-gateway,agent-platform}.yaml`, `flux/sources/ocirepo-ai-native-ref.yaml`, `scripts/ci/flux-schema/assert-cloud-shape.py`
 
-- [ ] **Step 1: one commit with the pin and the umbrella.** Pin release B (tag and digest) in the source file, as every release does. For each cluster:
+- [ ] **Step 1: one commit with the pin and the umbrella.** Pin release B (tag and digest) in the source file, as every release does. For each cluster (`aws-0` and `gcp-0`), write `clusters/<cluster>/agentgateway-system.yaml` with `path: ./clusters/<cluster>-agentgateway-system`:
 
 ```yaml
 # What ai-gateway and agent-platform share: the agentgateway controller, its CRDs and the AI
@@ -2359,19 +2403,19 @@ spec:
   deletionPolicy: Orphan
   interval: 5m0s
   timeout: 5m0s
-  path: ./clusters/aws-0-agentgateway-system
+  path: ./clusters/<cluster>-agentgateway-system
   sourceRef:
     kind: OCIRepository
     name: ai-native-ref
 ```
 
-In `ai-gateway.yaml` add `dependsOn: [{name: agentgateway-system}]`. In `agent-platform.yaml` replace the dependency `ai-gateway` with `agentgateway-system`. Update both header comments.
+In `ai-gateway.yaml` add `dependsOn: [{name: agentgateway-system}]`. In `agent-platform.yaml` replace the dependency `ai-gateway` with `agentgateway-system`. Update both header comments. Add `"clusters/gcp-0-agentgateway-system"` to `UMBRELLAS` in `scripts/ci/flux-schema/assert-cloud-shape.py` (deferred from Task 2 until Release B creates the directory).
 
 Run: `./scripts/ci/validate-manifests.sh`
 Expected: exit 0.
 
 ```bash
-git add clusters flux/sources && git commit -m "feat(ai-gateway): add the shared agentgateway umbrella and pin the new gateway"
+git add clusters flux/sources scripts/ci/flux-schema/assert-cloud-shape.py && git commit -m "feat(ai-gateway): add the shared agentgateway umbrella and pin the new gateway"
 ```
 
 - [ ] **Step 2: live checklist, aws-0 first, then gcp-0.** Record each output.
@@ -2404,9 +2448,9 @@ Expected: all Ready; `CRD kept`; every ExternalSecret and PushSecret `Synced`.
 
 **Files:**
 - Delete: `infrastructure/base/{envoy-gateway,envoy-gateway-ratelimit,envoy-ai-gateway,llm-gateway,vllm-semantic-router}/`, `infrastructure/{aws-0,gcp-0}/{envoy-gateway,envoy-ai-gateway,vllm-semantic-router}/`, `infrastructure/aws-0/agentgateway-poc/`, `infrastructure/aws-0/agentgateway/namespaces-poc.yaml`, `apps/base/ai/llm/ai-gateway-routes/`, `flux/sources/ocirepo-{envoy-ai-gateway,envoy-ai-gateway-crds,envoy-gateway,inferencepool,vllm-semantic-router}.yaml`
-- Modify: the gate and its test, `scripts/ci/tests/test-intake-plan-wiring.py`, `scripts/ci/flux-schema/assert-agent-gateway.py`
+- Modify: the gate and its test, `scripts/ci/tests/test-intake-plan-wiring.py`, `scripts/ci/flux-schema/assert-agent-gateway.py`, `tooling/base/agent-factory/resources/factory.yaml`, `taskfile.yaml`, `apps/base/ai/llm/vmrule-ai-fleet.yaml` (if Plan 4 has not merged), `website/content/docs/serving/*.md` (if Plan 4 has not merged)
 
-**Precondition:** Task 9's checklist passed on aws-0, and plan 1's composition no longer renders `envoyproxy.io` objects. Confirm that nothing else uses Envoy Gateway:
+**Precondition:** Task 9's checklist passed on aws-0, and plan 1's composition no longer renders `envoyproxy.io` objects. Plan 4's docs and alerts updates must merge before PR 6 — or clean the 6 backticked Envoy paths in `website/content/docs/serving/*.md` and delete `LLMPlatformSemanticRouterDown` in `apps/base/ai/llm/vmrule-ai-fleet.yaml` in this PR so `verify-doc-paths.sh` passes and the critical alert does not page. Confirm that nothing else uses Envoy Gateway:
 
 ```bash
 git grep -lE 'envoyproxy\.io|envoy-ai-gateway|envoy-gateway' -- '*.yaml' '*.py' '*.sh' | sort
@@ -2462,7 +2506,9 @@ Y
 - `assert-agent-gateway.py`: delete the `("agw-poc", "agent-router-agw")` profile, and in its test the constant `POC` and the two checks that use it (lines 32, 261-262, 270-272).
 - `agentgateway-poc-live-check.sh`: make `--gateway real` the default and delete the `poc` branch. Runbook 02 uses `real` only.
 - `test-intake-plan-wiring.py`: delete the block from `# --- nothing of the Envoy AI gateway's planner path is left` to the last `check(`: the files it reads are gone.
-- `tooling/base/agent-factory/resources/factory.yaml:24` and `scripts/ci/tests/fixtures/resolved-classes-*.json`: replace `agentgateway-poc` with `ai-gateway`, so a change to the human gateway keeps the same review class.
+- `tooling/base/agent-factory/resources/factory.yaml` and `scripts/ci/tests/fixtures/resolved-classes-*.json`: add `ai-gateway` to line 23 (`^infrastructure/base/(...)`) and replace `agentgateway-poc` with `ai-gateway` on line 24, so a change to the human gateway keeps the same review class.
+- `taskfile.yaml:80`: update the description of `agentgateway:live-check`.
+- If Plan 4 has not merged yet: clean the 6 backticked Envoy paths in `website/content/docs/serving/*.md` (for `verify-doc-paths.sh`) and delete `LLMPlatformSemanticRouterDown` in `apps/base/ai/llm/vmrule-ai-fleet.yaml` (so removing `vllm-semantic-router` does not fire a critical alert).
 - `clusters/*-ai-gateway/README.md`: rewrite the children, secrets and teardown tables. Teardown is `flux delete kustomization serving-gateway`; never `agentgateway`.
 - `HOST-CONTRACT.md` H5: drop namespaces `llm-gateway`, `envoy-ai-gateway-system` and `envoy-gateway-system`.
 - Comments that name the stack in `infrastructure/base/{agent-gateway,agent-mcp,room-broker}/`: correct each sentence, change no rule.
@@ -2480,7 +2526,7 @@ git add -A && git commit -m "feat(ai-gateway)!: remove Envoy Gateway, Agent Rout
 
 - Delete `crds/base/crds-envoy-gateway.yaml` and its line, and `namespaces/base/{envoy-ai-gateway-system,envoy-gateway-system,llm-gateway}.yaml` and theirs.
 - Delete the two `envoyproxy.io` rules in `aggregate-rbac.yaml`, and the two Envoy namespaces from `platform-tailscale-general-gateway.yaml`.
-- Delete the guarded blocks in `gen-catalog.sh`, `check_ratelimit` and the Envoy part of `check_gcp0_secrets` in `assert-cloud-shape.py`, the `envoyproxy.io` loop in `eks-prepare-destroy.sh:393-417`, and the Envoy names in `ai-boundary.yaml`.
+- Delete the guarded blocks in `gen-catalog.sh`, `check_ratelimit` and the Envoy part of `check_gcp0_secrets` in `assert-cloud-shape.py`, the `envoyproxy.io` loop in `scripts/ops/aws/eks-prepare-destroy.sh:393-417`, the Envoy names in `ai-boundary.yaml`, and the deleted Envoy entries in `.gitignore`.
 - The AWS Secrets Manager entry `platform-llm-api-keys` is the owner's to delete by hand.
 
 Run: `./scripts/ci/validate-manifests.sh`

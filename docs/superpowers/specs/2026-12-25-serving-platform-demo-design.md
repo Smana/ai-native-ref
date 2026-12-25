@@ -62,7 +62,7 @@ The first request to a stopped model fails. OpenCode v2.6.7 retries a 503 for ab
 
 - Alerts: the model was asked for and did not start within 20 minutes (spec 1); the GPU node has been on-demand for an hour; hosted `tier-frontier` spend passes a daily threshold (spec 3).
 - A stopped model raises no alert.
-- One dashboard: replicas wanted and ready, time spent starting, tokens per second, time to first token, GPU hours and an upper bound of their cost.
+- The serving dashboard (alongside the gateway dashboard from spec 3): replicas wanted and ready, time spent starting, tokens per second, time to first token, GPU hours and an upper bound of their cost.
 
 ## Documentation
 
@@ -88,8 +88,8 @@ The new numbers are taken after checking Maku's records, which share the sequenc
 
 ## The demo
 
-1. Show the cluster: no GPU node, no model pod.
-2. `kubectl apply` the claim. Show what it created.
+1. Show the cluster with `llm-platform` resumed: the Flux-reconciled claim is `Ready`, `Serving` is `Stopped`, and no GPU node or model pod exists.
+2. Inspect the claim and the resources it created (Deployment at 0 replicas, Service, KEDA `ScaledObject`, gateway route).
 3. Send the first request. It fails with 503; show KEDA react, the node arrive, the image mount, the pod become ready.
 4. Open OpenCode on a prepared small repository and give it one task with a failing test. It reads, edits, runs the test.
 5. Show the dashboard: cold start, tokens per second, cost.

@@ -1,0 +1,116 @@
+# What an InferenceService claim renders (plan 1b), over one fake server, plus the keys
+# External Secrets would write. `asleep` is a Service with no endpoint: a model at zero.
+# Canary shape matches Plan 1b: Internal concrete base model with match.model: <claim>,
+# Internal adapter model, and Public weighted virtualModel carrying the claim's name.
+apiVersion: v1
+kind: Service
+metadata: {name: fake-llm, namespace: llm}
+spec: {selector: {app: fake-llm}, ports: [{port: 8000}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: asleep, namespace: llm}
+spec: {selector: {app: nothing-runs-here}, ports: [{port: 8000}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fake-llm, namespace: llm}
+spec:
+  selector: {matchLabels: {app: fake-llm}}
+  template:
+    metadata: {labels: {app: fake-llm}}
+    spec:
+      containers:
+        - name: fake
+          image: python:3.14-alpine
+          command: [python3, /srv/fake_llm.py]
+          readinessProbe: {tcpSocket: {port: 8000}}
+          volumeMounts: [{name: srv, mountPath: /srv}]
+      volumes: [{name: srv, configMap: {name: fake-llm}}]
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: zai-api-key, namespace: ai-gateway}
+stringData: {apiKey: zai-fake}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: client-alice, namespace: ai-gateway, labels: {ai-gateway.ogenki.io/api-key: "true"}}
+stringData: {alice: '{"key":"k-alice","metadata":{"client":"alice"}}'}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: client-bob, namespace: ai-gateway, labels: {ai-gateway.ogenki.io/api-key: "true"}}
+stringData: {bob: '{"key":"k-bob","metadata":{"client":"bob"}}'}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: client-bulk, namespace: ai-gateway, labels: {ai-gateway.ogenki.io/api-key: "true"}}
+stringData: {bulk: '{"key":"k-bulk","metadata":{"client":"bulk"}}'}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayModel
+metadata: {name: qwen-base, namespace: llm}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: ai-gateway, namespace: ai-gateway}]
+  visibility: Internal
+  match:
+    model: qwen
+  provider: Custom
+  custom:
+    backendRef: {name: fake-llm, port: 8000}
+    formats: [{type: Completions}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayModel
+metadata: {name: qwen-lora, namespace: llm}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: ai-gateway, namespace: ai-gateway}]
+  visibility: Internal
+  provider: Custom
+  custom:
+    backendRef: {name: fake-llm, port: 8000}
+    formats: [{type: Completions}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayModel
+metadata: {name: qwen, namespace: llm}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: ai-gateway, namespace: ai-gateway}]
+  virtualModel:
+    weighted:
+      targets:
+        - {modelRef: {name: qwen-base}, model: qwen, weight: 90}
+        - {modelRef: {name: qwen-lora}, model: qwen-lora, weight: 10}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayModel
+metadata: {name: asleep, namespace: llm}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: ai-gateway, namespace: ai-gateway}]
+  provider: Custom
+  custom:
+    backendRef: {name: asleep, port: 8000}
+    formats: [{type: Completions}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: qwen-completions, namespace: llm}
+spec:
+  ai:
+    provider:
+      custom: {formats: [{type: Completions}]}
+      host: fake-llm.llm.svc.cluster.local
+      port: 8000
+  policies:
+    ai:
+      routes: {/v1/completions: Detect}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: qwen-completions, namespace: llm}
+spec:
+  parentRefs: [{name: ai-gateway, namespace: ai-gateway}]
+  rules:
+    - matches: [{path: {type: Exact, value: /v1/completions}}]
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: qwen-completions}]

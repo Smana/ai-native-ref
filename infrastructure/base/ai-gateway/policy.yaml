@@ -1,0 +1,70 @@
+# Who may call, how much, and what is recorded.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: clients
+  namespace: ai-gateway
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: ai-gateway
+  traffic:
+    # Strict: no key or a wrong one is a 401 before any model is chosen. The proxy
+    # removes the Authorization header it validated.
+    apiKeyAuthentication:
+      mode: Strict
+      secretSelector:
+        matchLabels:
+          ai-gateway.ogenki.io/api-key: "true"
+    # The name the client asked for. At metrics time llm.requestModel is already the
+    # served model, so a canary could not be compared with its base without this.
+    transformation:
+      request:
+        metadata:
+          requested_model: json(request.body).model
+    # Per proxy replica, reset by a restart: abuse protection, not a spending cap.
+    # The key must never fail to evaluate: a failing key puts every client in ONE
+    # bucket. assert-ai-gateway.py therefore requires metadata.client in every key.
+    rateLimit:
+      conditional:
+        - condition: llm.requestModel == "tier-frontier"
+          policy:
+            local:
+              - key: apiKey.client
+                tokens: 1000000
+                unit: Hours
+        - policy:
+            local:
+              - key: apiKey.client
+                tokens: 3000000
+                unit: Hours
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: frontend
+  namespace: ai-gateway
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: ai-gateway
+  frontend:
+    http:
+      maxBufferSize: 8Mi
+    # Names only. Never llm.prompt, llm.completion or a body (SC5).
+    accessLog:
+      attributes:
+        add:
+          - name: client
+            expression: apiKey.client
+          - name: requested_model
+            expression: metadata.requested_model
+    metrics:
+      attributes:
+        add:
+          - name: client
+            expression: apiKey.client
+          - name: requested_model
+            expression: metadata.requested_model

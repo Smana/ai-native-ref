@@ -1,0 +1,65 @@
+# Two throwaway pools: the platform's gpu-l4 class as it is, and the same with parallel pull.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata: {name: weights-gate-default}
+spec:
+  amiFamily: Bottlerocket
+  amiSelectorTerms: [{ssmParameter: /aws/service/bottlerocket/aws-k8s-1.37-nvidia/x86_64/latest/image_id}]
+  role: Karpenter-${cluster_name}
+  instanceStorePolicy: RAID0
+  subnetSelectorTerms: [{tags: {karpenter.sh/discovery: "${environment}"}}]
+  securityGroupSelectorTerms: [{tags: {karpenter.sh/discovery: "${cluster_name}"}}]
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata: {name: weights-gate-parallel}
+spec:
+  amiFamily: Bottlerocket
+  amiSelectorTerms: [{ssmParameter: /aws/service/bottlerocket/aws-k8s-1.37-nvidia/x86_64/latest/image_id}]
+  role: Karpenter-${cluster_name}
+  # Omit instanceStorePolicy: RAID0 here: the soci-storage bootstrap command below owns
+  # ephemeral-storage init/bind so it does not collide with Karpenter's auto-injected RAID0 command.
+  subnetSelectorTerms: [{tags: {karpenter.sh/discovery: "${environment}"}}]
+  securityGroupSelectorTerms: [{tags: {karpenter.sh/discovery: "${cluster_name}"}}]
+  userData: |
+    [settings.container-runtime]
+    snapshotter = "soci"
+    [settings.container-runtime-plugins.soci-snapshotter]
+    pull-mode = "parallel-pull-unpack"
+    [settings.container-runtime-plugins.soci-snapshotter.parallel-pull-unpack]
+    max-concurrent-downloads-per-image = 10
+    concurrent-download-chunk-size = "16mb"
+    max-concurrent-unpacks-per-image = 10
+    discard-unpacked-layers = true
+    [settings.bootstrap-commands.soci-storage]
+    commands = [["apiclient", "ephemeral-storage", "init"], ["apiclient", "ephemeral-storage", "bind", "--dirs", "/var/lib/containerd", "/var/lib/kubelet", "/var/log/pods", "/var/lib/soci-snapshotter"]]
+    essential = true
+    mode = "always"
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata: {name: weights-gate-default}
+spec:
+  limits: {nvidia.com/gpu: "1"}
+  template:
+    spec:
+      nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: weights-gate-default}
+      startupTaints: [{key: node.cilium.io/agent-not-ready, value: "true", effect: NoExecute}]
+      taints: [{key: weights-gate, value: "true", effect: NoSchedule}]
+      requirements:
+        - {key: node.kubernetes.io/instance-type, operator: In, values: [g6.xlarge]}
+        - {key: karpenter.sh/capacity-type, operator: In, values: [on-demand]}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata: {name: weights-gate-parallel}
+spec:
+  limits: {nvidia.com/gpu: "1"}
+  template:
+    spec:
+      nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: weights-gate-parallel}
+      startupTaints: [{key: node.cilium.io/agent-not-ready, value: "true", effect: NoExecute}]
+      taints: [{key: weights-gate, value: "true", effect: NoSchedule}]
+      requirements:
+        - {key: node.kubernetes.io/instance-type, operator: In, values: [g6.xlarge]}
+        - {key: karpenter.sh/capacity-type, operator: In, values: [on-demand]}

@@ -200,7 +200,7 @@ git commit -m "fix(inferenceservice): keep the space in the weights download com
 ### Task 3: zero replicas, KV offload and quantization
 
 **Files:**
-- Modify: `apis/inferenceservice/kcl/main.k:57-70,82,164,167,526-536`, `main_test.k:102,683-684`, `apis/inferenceservice/definition.yaml:70`
+- Modify: `apis/inferenceservice/kcl/main.k:57-70,82,164,167,526-536`, `main_test.k:102,683-684`, `README.md:42,45,117,446`, `apis/inferenceservice/definition.yaml:70,257`
 
 **Interfaces:**
 - Produces: `_default(value, fallback)`, kept in 1b.
@@ -290,7 +290,17 @@ In `definition.yaml`, replace the message on line 70 and add two rules after it:
                   message: "--kv-offloading-backend is composition-managed; use spec.cache.kvOffload.{enabled,sizeGB}"
 ```
 
-- [ ] **Step 5: verify and commit**
+- [ ] **Step 5: warn about zero replicas.** Until now a claim's `0` silently became 1. In 1a it is honoured, but every trigger reads vLLM's own metrics, so nothing starts a stopped model again; 1b adds the wake-up. In `definition.yaml`, append to the description of `scaling.minReplicas`:
+
+```yaml
+                        0 stops the model when it is idle. Every trigger
+                        reads vLLM's own metrics, so nothing starts it
+                        again: scale the Deployment to 1 by hand.
+```
+
+In `apis/inferenceservice/kcl/README.md`, lines 42 and 446 promise that the client only has to retry. Replace both with: `0 is allowed, but nothing starts the model again: scale it by hand.` On lines 45 and 117, replace `--cpu-offload-gb` with `--kv-offloading-size`.
+
+- [ ] **Step 6: verify and commit**
 
 Run: `(cd apis/inferenceservice/kcl && kcl fmt . && kcl test . -Y settings-example.yaml) && task generate && python3 scripts/render_check.py --write; git diff --stat tests/golden`
 Expected: every test passes; only `inferenceservice-complete.yaml` changes, with `fp8_per_tensor` and `--kv-offloading-size`.

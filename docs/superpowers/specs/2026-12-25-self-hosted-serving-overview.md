@@ -50,7 +50,7 @@ Specs 2 and 3 can run in parallel with 1a. The breaking release (1b) needs the i
 | S7 | `ai-gateway` moves to agentgateway, the same tooling as Maku, with its own gateway, keys and policies. |
 | S8 | Remove the vLLM Semantic Router. |
 | S9 | Weights ship as a signed container image, mounted read-only. |
-| S10 | One API key per person or tool. |
+| S10 | One API key per person or tool, generated in the cluster. A separate OpenBao role may write under `platform/ai-gateway/clients/` only, and only from the `ai-gateway` namespace. |
 | S11 | OpenWebUI and promptfoo stay. |
 | S12 | Both clouds are supported; AWS is proven first, then GCP. |
 | S13 | Approved with the overall design: the agentgateway controller moves out of Maku's layer; hourly token limits live in the gateway, without Valkey; the `v1alpha1` API breaks in place; Llama Guard goes; the owner deletes the old weight storage. |

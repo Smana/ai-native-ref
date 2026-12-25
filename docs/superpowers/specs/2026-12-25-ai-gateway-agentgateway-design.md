@@ -61,7 +61,7 @@ A model that is off answers 503 immediately. The model list still shows it, beca
 ## Keys
 
 - One Secret per person or tool in namespace `ai-gateway`, labelled `ai-gateway.ogenki.io/api-key: "true"`. Its value is JSON holding the key and `metadata.client`.
-- An External Secrets `Password` generator creates each key on both clouds, so there is one mechanism. The generated value is copied to OpenBao, where its owner reads it. The host's External Secrets identity is read-only by design, so this needs a **new, separate role** that can write under `platform/ai-gateway/clients/` only. The owner confirms it in the host pull request.
+- An External Secrets `Password` generator creates each key on both clouds, so there is one mechanism. The generated value is copied to OpenBao, where its owner reads it. The host's External Secrets identity is read-only by design, so this needs a **new, separate role** that can write under `platform/ai-gateway/clients/` only. The owner approved it on 2026-12-25.
 - The gateway removes the key before calling a model and logs the client name, never the prompt or the key.
 - Adding a person is one small file. Revoking is deleting it.
 - Existing keys are not migrated: `openwebui` and `promptfoo` get new ones, and developers stop using OpenWebUI's.

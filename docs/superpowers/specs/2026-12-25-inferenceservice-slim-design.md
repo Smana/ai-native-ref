@@ -12,7 +12,7 @@ Two releases. **1a** fixes the confirmed bugs without changing the API, so the c
 |---|---|---|
 | F1, download command | Write the script as one literal with placeholders: function-kcl v0.13.3 drops spaces and newlines at the edges of a literal | Goldens rendered with the host's function versions |
 | Function drift | `functions.yaml` pins exactly what the host runs: function-kcl v0.13.3, auto-ready v0.7.5, environment-configs v0.9.3. A CI check compares it with the host's `infrastructure/base/crossplane/functions/functions.yaml` | The check fails on today's pins |
-| F2, zero replicas | Defaults apply only when the field is unset, never through `or` on a number | A claim with `minReplicas: 0` renders 0 |
+| F2, zero replicas | Defaults apply only when the field is unset, never through `or` on a number | A claim with `minReplicas: 0` renders 0. In 1a nothing starts that model again, because every trigger reads vLLM's own metrics; the field's description says so. 1b adds the wake-up |
 | F3, KV offload | `--kv-offloading-size <GiB>` replaces `--cpu-offload-gb` | Argument assertion |
 | F4, autoscaling | The running and cache triggers set `metricType: Value` | Trigger assertion |
 | Quantization | `fp8` in a claim renders `fp8_per_tensor`, which v0.25.0 already accepts; `fp8` is deprecated | Argument assertion |

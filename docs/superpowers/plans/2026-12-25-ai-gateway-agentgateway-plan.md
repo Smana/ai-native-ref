@@ -759,7 +759,7 @@ git commit -m "feat(ai-gateway): add the agentgateway gateway and its k3d proofs
 **Interfaces:**
 - Produces: namespace `ai-gateway`; JWT role and policy `ai-gateway-keys` for ServiceAccount `ai-gateway/ai-gateway-keys`; umbrella name `agentgateway-system`; Crossplane rights on `agentgatewaymodels` and `agentgatewaybackends`.
 
-**Decision for the owner to confirm in this PR.** The host's `external-secrets` identity "writes NOTHING, anywhere", on purpose: a shared identity that writes would let any namespace overwrite another's secret. This task keeps that rule and adds a **separate** identity, usable from `ai-gateway` only, that writes under `platform/ai-gateway/clients/` only.
+**Approved by the owner on 2026-12-25 (S10).** The host's `external-secrets` identity "writes NOTHING, anywhere", on purpose: a shared identity that writes would let any namespace overwrite another's secret. This task keeps that rule and adds a **separate** identity, usable from `ai-gateway` only, that writes under `platform/ai-gateway/clients/` only.
 
 - [ ] **Step 1: write the failing test.** Append to `test-openbao-agent-mounts.sh`, before its final `[ "$fails" -eq 0 ]`:
 

@@ -29,6 +29,7 @@ flowchart TB
 ## Independence from Maku
 
 - The `agentgateway` Flux Kustomization moves from `clusters/*-agent-platform/` to its own shared umbrella entry. Both `ai-gateway` and the agent platform depend on it, and either can be suspended alone.
+- The AI Flux sources move with it: the agent platform reads five of them from `ai-gateway`'s umbrella today. It also stops depending on `ai-gateway`.
 - The move must not prune the controller or its CRDs: deleting a CRD deletes every gateway object. The plan hands the objects over with pruning disabled first.
 - The controller may write proxies only in listed namespaces. `ai-gateway` is added to that list.
 - No Secret, policy, rate limit or network path is shared between the two gateways.
@@ -38,10 +39,10 @@ flowchart TB
 | Object | Content |
 |---|---|
 | `Namespace/ai-gateway` | Restricted Pod Security, default-deny policy |
-| `Gateway/ai-gateway` | Class `agentgateway`, listener on 8080; `llm` and `ai-gateway` may attach |
+| `Gateway/ai-gateway` | Class `agentgateway`, listener on 8080; `AgentgatewayModel` and `HTTPRoute` from `llm` and `ai-gateway` may attach |
 | `AgentgatewayParameters` | Pinned proxy image, 2 replicas, disruption budget, resources, restricted security context |
 | `HTTPRoute/ai-gateway` | Same hostname as today, `llm.${private_domain_name}` |
-| `AgentgatewayPolicy` | API keys (strict), hourly token limits, timeouts, body size limit |
+| `AgentgatewayPolicy` | API keys (strict), hourly token limits, body size limit. Timeouts sit on the tailnet `HTTPRoute`, because policy timeouts do not apply to models attached to a Gateway |
 | `AgentgatewayModel/tier-frontier` | The Z.ai model, with the existing key |
 
 Two replicas remove today's single point of failure for the hosted model.
@@ -53,14 +54,14 @@ Two replicas remove today's single point of failure for the hosted model.
 | `/v1/chat/completions`, `/v1/models` | As today |
 | `/v1/messages` | New URL for Anthropic clients. Translated for vLLM |
 | `/v1/responses` | Translated for models without native support |
-| `/v1/completions` | Autocomplete; needs its own route, rendered by a claim with `completions: true` |
+| `/v1/completions` | Autocomplete; needs its own route, rendered by the one claim that sets `completions: true` |
 
 A model that is off answers 503 immediately. The model list still shows it, because it can be woken.
 
 ## Keys
 
 - One Secret per person or tool in namespace `ai-gateway`, labelled `ai-gateway.ogenki.io/api-key: "true"`. Its value is JSON holding the key and `metadata.client`.
-- An External Secrets `Password` generator creates each key on both clouds, so there is one mechanism. The generated value is copied to the platform's secret store, where its owner reads it.
+- An External Secrets `Password` generator creates each key on both clouds, so there is one mechanism. The generated value is copied to OpenBao, where its owner reads it. The host's External Secrets identity is read-only by design, so this needs a **new, separate role** that can write under `platform/ai-gateway/clients/` only. The owner confirms it in the host pull request.
 - The gateway removes the key before calling a model and logs the client name, never the prompt or the key.
 - Adding a person is one small file. Revoking is deleting it.
 - Existing keys are not migrated: `openwebui` and `promptfoo` get new ones, and developers stop using OpenWebUI's.
@@ -101,7 +102,7 @@ If 1, 5 or 7 fails with no fix in our manifests, work stops and the owner decide
 
 ## Migration
 
-No cluster was running at the time of writing, so there is no traffic to move. New objects land first, clients switch, and the Envoy stack is deleted in a separate pull request, so the change can be reverted.
+No cluster was running at the time of writing, so there is no traffic to move. The host pull request (namespace, role, rights) merges before anything here. New objects land first, clients switch, and the Envoy stack is deleted in a separate pull request, so the change can be reverted.
 
 If the Envoy stack must run on a cluster before that, bump Agent Router to 1.2.1 and Envoy Gateway to 1.9.5 first.
 
@@ -120,5 +121,6 @@ If the Envoy stack must run on a cluster before that, bump Agent Router to 1.2.1
 | Risk | Handling |
 |---|---|
 | agentgateway's CRDs are `v1alpha1` | Already accepted for Maku; one version for both |
+| Adding a model may rename the `backend` label that wakes the others | Proof 7 checks it, and the wake query matches the model name, not its position |
 | One controller for both gateways | A controller outage stops configuration changes, not traffic. Verified in the local proof by scaling it to zero |
 | Maku upgrades the controller for its own needs | Both gates run in the same `task check` |

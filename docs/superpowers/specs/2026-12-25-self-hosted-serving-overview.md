@@ -43,7 +43,7 @@ Specs 2 and 3 can run in parallel with 1a. The breaking release (1b) needs the i
 |---|---|
 | S1 | Self-hosting is a standalone feature. Maku is an optional client, like any other. |
 | S2 | The demo: apply one claim, watch the node, weights, endpoint and metrics appear, then use the model from OpenCode on a small task. |
-| S3 | One model on one spot L4 by default. The other models are examples that nothing deploys. |
+| S3 | One model on one spot L4 by default. No other model is deployed. |
 | S4 | The first request wakes the model; it stops after 30 minutes without traffic. An operator can force it on or off. |
 | S5 | No hosted fallback. While the model is off the endpoint returns an error; retrying elsewhere is the client's choice. |
 | S6 | Keep `InferenceService` and slim it. No KServe, llm-d or other serving operator. |
@@ -54,6 +54,7 @@ Specs 2 and 3 can run in parallel with 1a. The breaking release (1b) needs the i
 | S11 | OpenWebUI and promptfoo stay. |
 | S12 | Both clouds are supported; AWS is proven first, then GCP. |
 | S13 | Approved with the overall design: the agentgateway controller moves out of Maku's layer; hourly token limits live in the gateway, without Valkey; the `v1alpha1` API breaks in place; Llama Guard goes; the owner deletes the old weight storage. |
+| S14 | Default model: Gemma 4 26B on the L4, then a bake-off against Muse Glimmer 1.5 and Devstral Small 2. Mistral 5 Nano is an optional last session on one H100, started by the owner. |
 
 ## What the review found
 
@@ -107,4 +108,4 @@ Already measured on 2026-12-25 with the pinned agentgateway 1.8.1 proxy, standal
 
 - Maku's own model routing. An operator can add this endpoint as a `custom` provider later.
 - Enforced daily budgets on the hosted `tier-frontier` model.
-- Multi-GPU, multi-node and disaggregated serving.
+- Multi-GPU, multi-node and disaggregated serving. The optional Mistral 5 Nano session is a throwaway Job, not a platform feature.

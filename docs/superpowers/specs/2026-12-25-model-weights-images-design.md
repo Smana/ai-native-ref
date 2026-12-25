@@ -45,22 +45,22 @@ files:
 
 - The list is an allow-list. Only `safetensors`, JSON, tokenizer and chat-template files are accepted; `.py`, `.bin`, `.pt` and `.pkl` are refused, so no model code can reach the pod.
 - A script fills in the hashes when a model is added; review sees them in the diff.
-- If the vendor publishes an OpenSSF `model.sig`, the build verifies it and records the result. It is not required.
+- A vendor's OpenSSF `model.sig` is not checked: that needs every file on disk at once and a trusted identity per vendor. The hashes in Git still fix the content.
 
 ## The image
 
 - A plain OCI image, one uncompressed tar layer per file, files at the root. Weights do not compress, and Kubernetes image volumes accept images, not generic OCI artifacts.
-- Labels record the source repository, revision, licence and catalogue commit. The licence file is included.
-- Built one file at a time, so the runner never needs room for the whole model.
+- Labels record the source repository, revision, licence and a hash of the catalogue file. A commit id would change the digest of an unchanged catalogue. The licence file is included.
+- Each file is streamed twice, once to compute its digest and once into the registry. Nothing is written to disk, because the default model's 16.4 GB file is larger than a standard CI runner's documented 14 GB.
 - Reproducible: fixed timestamps and ownership, so the same catalogue file gives the same digest.
-- The tag is `<name>:<revision, 12 characters>`. Claims use the digest.
+- The tag is `<name>:r<revision, 12 characters>-<catalogue hash, 8>`, since tags are immutable and a file list can change at the same revision. Claims use the digest.
 
 ## Registries and identities
 
 - Registries outlive clusters, which are rebuilt often, so OpenTofu owns them in `cloud-native-ref`: an ECR repository prefix `xplane-models/` in `eu-west-3` and an Artifact Registry repository `xplane-models` in `europe-west4`.
-- Tags are immutable. A lifecycle rule keeps the last 5 images per model.
+- Tags are immutable. On ECR a lifecycle rule keeps the last 5 images per model. Artifact Registry cannot delete a tagged image while tags are immutable, so the owner prunes it by hand.
 - CI authenticates with GitHub OIDC on both clouds. The roles trust only this repository's `model-weights.yaml` workflow on `main` and can push only to that prefix.
-- Nodes pull with their existing node identity. Kyverno needs read access to the registry to check signatures: one `EPI` on AWS, one `GCPWorkloadIdentity` on GCP.
+- Nodes pull with their existing node identity. Kyverno needs read access to the registry to check signatures: one `EPI` on AWS, one repository-level IAM binding in OpenTofu on GCP, because `GCPWorkloadIdentity` cannot grant access to a single registry.
 - The host publishes the prefix as a Flux variable, `model_registry`, added to `HOST-CONTRACT.md`. Claims are then the same on both clouds.
 
 ## Admission
@@ -70,13 +70,13 @@ A Kyverno `ImageValidatingPolicy` on namespace `llm`:
 - Every image volume must come from `${model_registry}`, by digest, with a keyless signature from this repository's `model-weights.yaml` workflow on `main`.
 - It denies, and it fails closed.
 
-**Blocked on Kyverno 1.20.1.** The host runs 1.20.0, which ignores image volumes: an unsigned weights image would be admitted. The fix is in 1.20.1-rc.2 (2026-12-23). The policy ships with a test that a pod mounting an unsigned image volume is refused, so it cannot pass on 1.20.0. Until the host moves, the feature is documented as unverified at admission; the digest in the claim still fixes the content.
+**Blocked on Kyverno 1.20.1.** The host runs 1.20.0, which cannot read image volumes: this policy then errors on every pod and, failing closed, would block all of `llm`. It merges only after the upgrade. The fix is in 1.20.1-rc.2 (2026-12-23). The policy ships with a test that a pod mounting an unsigned image volume is refused, so it cannot pass on 1.20.0. Until the host moves, the feature is documented as unverified at admission; the digest in the claim still fixes the content.
 
 ## The decision gate: cold pull time
 
 No measurement exists for this node type. Public figures disagree with intuition: on a slow disk KServe measured 443 s for an image against 138 s from S3 for a 14 GB model. Our nodes use local NVMe, which should be much faster.
 
-Measure on one `g6.xlarge`, from pod creation to weights readable, with and without parallel pull, three times each:
+Measure with one 16.4 GB file, the default model's shape, on fresh `g6.xlarge` nodes, from pod scheduled to weights read, with and without parallel pull, three times each:
 
 | Result | Decision |
 |---|---|
@@ -87,7 +87,7 @@ This is the plan's first task, because it can change spec 1's API.
 
 ## Removing the old path
 
-The manifests go through Git: the preload identities, the PVCs, the CSI pieces and `apps/base/ai/llm/s3-bucket.yaml`. The bucket already refuses deletion by Crossplane. **The owner deletes** the S3 bucket, the S3 Files filesystem, the `opentofu/aws/llm-platform` stack and the GCS bucket, by hand, after the demo passes on that cloud. The plan gives the commands and runs none of them.
+The manifests go through Git: the preload identities, the PVCs, the CSI pieces and `apps/aws-0/llm/s3-bucket.yaml`. The bucket already refuses deletion by Crossplane. **The owner deletes** the S3 bucket, the S3 Files filesystem, the `opentofu/aws/llm-platform` stack and the GCS bucket, by hand, after the demo passes on that cloud. The plan gives the commands and runs none of them.
 
 ## Success criteria
 
@@ -103,6 +103,7 @@ The manifests go through Git: the preload identities, the PVCs, the CSI pieces a
 
 | Risk | Handling |
 |---|---|
-| A layer near a registry limit | ECR accepts 200 GB; Artifact Registry documents no limit. The largest file here is under 10 GB; the plan checks a real push |
+| A layer near a registry limit | ECR accepts 200 GB; Artifact Registry documents no limit. The default model is one file of 16.4 GB, so its first real push is the check |
+| One 16.4 GB layer cannot be pulled or unpacked in parallel with itself | The gate must use a file of that size, not several small ones |
 | Licence forbids redistribution | The registries are private, and the catalogue requires a licence. Default models are Apache-2.0 or MIT |
 | Parallel pull may not apply to image volumes | Measured in the gate above |

@@ -45,7 +45,7 @@ spec:
     - name: crossplane-configuration
     # AIGatewayRoute claims need the Gateway to exist before they can bind
     # their parentRef.
-    - name: envoy-ai-gateway
+    - name: serving-gateway
     # The preload Job's write identity must exist before its Job runs.
     - name: llm-platform-security-wi
     # NOT copied from aws-0: aws-0 also depends on `infrastructure` there for

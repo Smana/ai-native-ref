@@ -1,0 +1,1 @@
+{"currency": "EUR", "listen": "0.0.0.0:8080", "workers": 4, "request_timeout_seconds": 30, "database_pool": 40, "database_max_connections": 20}

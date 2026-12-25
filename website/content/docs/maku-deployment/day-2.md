@@ -121,7 +121,7 @@ See Maku's [backups and rebuilds]({{< maku "operate/rooms/#backups-and-rebuilds"
 ## Switch the active cluster {#switch-the-active-cluster}
 
 The two host clusters alternate so the platform stays proven on both clouds, and only one cluster runs
-the factory at a time. Each served repository names the active cluster in `.github/agent-factory.yaml`
+the factory at a time. Each served repository names the active cluster in `.github/maku.yaml`
 (`factory: <cluster>`), and a factory controller ignores any repository whose fence names another
 cluster.
 
@@ -142,10 +142,10 @@ To hand intake from one cluster to the other:
 
 1. Drain active runs on the outgoing cluster (`kubectl get agentruns.maku.ogenki.io -n agents`) or pause
    intake with `agent-factory-stop` until in-flight runs finish.
-2. Update `factory:` in `.github/agent-factory.yaml`, and `activeCluster:` plus the **Active
+2. Update `factory:` in `.github/maku.yaml`, and `activeCluster:` plus the **Active
    cluster** row of the [status page]({{< relref "/docs/status.md#deployment" >}}), in the same
    commit; `scripts/ci/check-site-contract.py` refuses one without the other.
-3. Flip `.github/agent-factory.yaml` in the other served repositories and switch the Flux umbrella
+3. Flip `.github/maku.yaml` in the other served repositories and switch the Flux umbrella
    `suspend` flags on the host repository so the incoming cluster reconciles `agent-platform`.
 
 See Maku's [factory operations]({{< maku "operate/factory/" >}}) and

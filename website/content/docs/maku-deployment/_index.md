@@ -39,7 +39,7 @@ The two gateways have their own page: [Model and tool gateways]({{< relref "/doc
 | **Projects** | An issue labelled `factory/project` becomes a project | [Projects]({{< maku "use/repositories/projects/" >}}) |
 | **Repository lessons** | Stored with the rooms, recalled into briefs | [Lessons]({{< maku "use/learning/lessons/" >}}) |
 | **Slack** | Events API; the broker verifies every signature | [Slack]({{< maku "use/interfaces/slack/" >}}) |
-| **Single-owner fence** | `.github/agent-factory.yaml` names the one acting cluster | [Day-2 operations]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}}) |
+| **Single-owner fence** | `.github/maku.yaml` names the one acting cluster | [Day-2 operations]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}}) |
 
 Served repositories, `live` bindings and bound routines are on the
 [status page]({{< relref "/docs/status.md#deployment" >}}); their manifests are in

@@ -1,7 +1,7 @@
 apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMRule
 metadata:
-  name: llm-gateway
+  name: ai-gateway
   namespace: observability
   labels:
     app.kubernetes.io/part-of: ai
@@ -272,28 +272,26 @@ spec:
             gen_ai_token_type: cache_creation_input
     - name: llm-gateway-budgets
       rules:
-        - alert: FrontierSpendGuardTripped
-          # Mirrors B5 from the gen_ai counters, so it also fires in shadow
-          # mode, where the limiter never answers 429. A rolling 24 h covers at
-          # least the limiter's fixed UTC day, so this fires no later than B5
-          # would trip. gen_ai_token_type is restricted to input|output because
-          # Agent Router v1.1.0 also emits cached_input (subset of input) and
-          # reasoning (subset of output) as separate observations — summing
-          # every type double-counts and trips the alert under 20M real tokens
-          # (B5 charges llm_total_token, i.e. input + output only). Scoped to the
-          # Envoy AI Gateway: the agents' gateways use agentgateway_* names, and
-          # this filter also excludes any future gateway reusing gen_ai_* names.
+        - alert: HostedModelSpendHigh
+          # Only hosted models have a price, so this is the hosted spend. 34 USD is the
+          # former guard, 20M tokens a day, at the 1.70 USD per million the budgets assume.
+          # The gateway's own limits are hourly and per replica: this is the daily signal.
+          # Matches AnthropicFleetNearCap so the first sample of a lazily-created counter is not dropped.
           expr: |
-            sum(increase(gen_ai_client_token_usage_sum{namespace="envoy-gateway-system", gen_ai_original_model=~"tier-frontier|claude-.*", gen_ai_token_type=~"input|output"}[24h])) > 20e6
+            sum(
+              (
+                max_over_time(agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway"}[24h])
+                unless agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway"} offset 24h
+              )
+              or increase(agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway"}[24h])
+            ) > 34
           for: 5m
           labels:
             severity: warning
             component: ai
           annotations:
-            summary: "Human and system frontier spend crossed the B5 guard (20M tokens in 24h)"
+            summary: "Hosted model spend through ai-gateway passed 34 USD in 24h"
             description: |
-              tier-frontier and claude-* traffic on the ai-gateway Gateway used more than
-              20M input+output tokens (llm_total_token) over the last 24h. B5 in
-              ai-gateway-token-budgets would reject further frontier requests once enforced.
-              Split by principal with the ar_human and ar_client labels on
-              gen_ai_client_token_usage_sum.
+              {{ $value }} USD in the last 24 hours. Split it by the `client` label of
+              agentgateway_gen_ai_client_cost_usd_total, then lower that client's limit in
+              infrastructure/base/ai-gateway/policy.yaml or delete its file under clients/.

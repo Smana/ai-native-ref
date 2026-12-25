@@ -11,3 +11,4 @@ resources:
   - httproute.yaml
   - network-policy.yaml
   - vmpodscrape.yaml
+  - vmrule.yaml

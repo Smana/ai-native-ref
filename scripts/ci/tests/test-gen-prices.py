@@ -71,7 +71,7 @@ def tree():
     """A temporary root holding copies of the Factory and the price rule, the group rendered."""
     with tempfile.TemporaryDirectory() as d:
         root = pathlib.Path(d)
-        for rel in (gen.FACTORY, gen.RULES, gen.CATALOG, gen.PARAMETERS):
+        for rel in (gen.FACTORY, gen.RULES, gen.CATALOG, gen.PARAMETERS, gen.SERVING_CATALOG, gen.SERVING_PARAMETERS):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / rel, root / rel)
         run(root, "--write")
@@ -207,6 +207,16 @@ with tree() as t:
     replace(t, gen.PARAMETERS, "  modelCatalog:", "  modelCatalogOff:")
     code, out = run(t)
     check("no modelCatalog source at all fails", code == 1 and "modelCatalog" in out, out)
+
+print("ai-gateway's own catalog")
+with tree() as t:
+    ours, theirs = (yaml.safe_load((t / p).read_text()) for p in (gen.SERVING_CATALOG, gen.CATALOG))
+    check("it holds the same prices in its own namespace",
+          ours["data"] == theirs["data"] and ours["metadata"] == {"name": "ai-gateway-model-catalog", "namespace": "ai-gateway"},
+          str(ours["metadata"]))
+    replace(t, gen.SERVING_PARAMETERS, "name: ai-gateway-model-catalog", "name: agent-model-catalog")
+    code, out = run(t)
+    check("parameters.yaml loading another catalog fails", code == 1 and gen.SERVING_PARAMETERS.as_posix() in out, out)
 
 print("parity")
 with tree() as t:

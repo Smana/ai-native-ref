@@ -1,0 +1,52 @@
+# The hosted model, on the platform's existing Z.ai key. glm-5.4 is the row the
+# price table holds and what the agents' tier-frontier serves.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayModel
+metadata:
+  name: tier-frontier
+  namespace: ai-gateway
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: ai-gateway
+  match:
+    model: tier-frontier
+  provider: Custom
+  baseURL: https://api.z.ai/api/paas/v4
+  custom:
+    providerOverride: zai
+    formats:
+      - type: Completions
+  policies:
+    auth:
+      secretRef:
+        name: zai-api-key
+        key: apiKey
+    transformations:
+      - field: model
+        expression: '"glm-5.4"'
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: zai-api-key
+  namespace: ai-gateway
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao-platform
+  target:
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    name: zai-api-key
+    template:
+      type: Opaque
+      data:
+        apiKey: "{{ .api_key }}"
+  data:
+    - secretKey: api_key  # pragma: allowlist secret
+      remoteRef:
+        key: runlore/credentials
+        property: GLM_API_KEY  # pragma: allowlist secret

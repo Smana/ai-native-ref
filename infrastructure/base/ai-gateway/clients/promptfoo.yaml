@@ -1,0 +1,50 @@
+# One client of ai-gateway. Revoke: delete this file and its line in kustomization.yaml.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: client-promptfoo
+  namespace: ai-gateway
+spec:
+  # Any other policy draws a new key on each refresh and locks the client out.
+  refreshPolicy: CreatedOnce
+  target:
+    name: client-promptfoo
+    creationPolicy: Owner
+    template:
+      type: Opaque
+      metadata:
+        labels:
+          ai-gateway.ogenki.io/api-key: "true"
+      data:
+        promptfoo: '{"key":"{{ .password }}","metadata":{"client":"promptfoo"}}'
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: client-key
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: client-promptfoo
+  namespace: ai-gateway
+spec:
+  refreshInterval: 1h
+  deletionPolicy: Delete
+  secretStoreRefs:
+    - kind: SecretStore
+      name: ai-gateway-keys
+  selector:
+    secret:
+      name: client-promptfoo
+  template:
+    engineVersion: v2
+    data:
+      api_key: '{{ (index . "promptfoo" | fromJson).key }}'
+  data:
+    - match:
+        secretKey: api_key  # pragma: allowlist secret
+        remoteRef:
+          remoteKey: ai-gateway/clients/promptfoo
+          property: api_key

@@ -1,0 +1,20 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: ai-gateway
+  namespace: ai-gateway
+spec:
+  selector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: ai-gateway
+  namespaceSelector:
+    matchNames:
+      - ai-gateway
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      # KEDA wakes a stopped model on this series, so the scrape bounds the wake-up delay.
+      interval: 15s
+      relabelConfigs:
+        - targetLabel: job
+          replacement: ai-gateway

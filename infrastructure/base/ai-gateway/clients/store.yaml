@@ -1,0 +1,65 @@
+# The only identity that writes client keys, and only under platform/ai-gateway/clients/
+# (host policy ai-gateway-keys.hcl). Any other store on this platform is read-only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ai-gateway-keys
+  namespace: ai-gateway
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: openbao-ca
+  namespace: ai-gateway
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: clustersecretstore
+  target:
+    name: openbao-ca
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: ca.crt  # pragma: allowlist secret
+      remoteRef:
+        key: certificates/${private_domain_name}/ca-chain
+        property: ca
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: ai-gateway-keys
+  namespace: ai-gateway
+spec:
+  provider:
+    vault:
+      server: "https://openbao.security.svc.cluster.local:8200"
+      path: "platform"
+      version: "v2"
+      caProvider:
+        type: Secret
+        name: openbao-ca
+        key: ca.crt
+      auth:
+        jwt:
+          path: "jwt/${cluster_name}"
+          role: "ai-gateway-keys"
+          kubernetesServiceAccountToken: # pragma: allowlist secret
+            serviceAccountRef:
+              name: ai-gateway-keys
+            audiences:
+              - openbao
+---
+# Stateless: each ExternalSecret that names it draws its own value.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: client-key
+  namespace: ai-gateway
+spec:
+  length: 48
+  symbols: 0
+  noUpper: false
+  allowRepeat: true

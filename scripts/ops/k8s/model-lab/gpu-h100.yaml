@@ -1,0 +1,18 @@
+# One H100 for the Mistral 5 Nano session. Applied by hand, in no Flux path. $8.94 an hour on-demand in eu-west-3.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata: {name: gpu-h100}
+spec:
+  limits: {nvidia.com/gpu: "1"}
+  disruption: {consolidationPolicy: WhenEmpty, consolidateAfter: 30s}
+  template:
+    spec:
+      nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: gpu-l4}
+      # The second stop: a node older than three hours is drained whatever runs on it.
+      expireAfter: 3h
+      terminationGracePeriod: 5m
+      startupTaints: [{key: node.cilium.io/agent-not-ready, value: "true", effect: NoExecute}]
+      taints: [{key: nvidia.com/gpu, value: "true", effect: NoSchedule}]
+      requirements:
+        - {key: node.kubernetes.io/instance-type, operator: In, values: [p5.4xlarge]}
+        - {key: karpenter.sh/capacity-type, operator: In, values: [on-demand]}

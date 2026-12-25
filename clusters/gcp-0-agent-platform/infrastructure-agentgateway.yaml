@@ -7,8 +7,11 @@ kind: Kustomization
 metadata:
   name: agentgateway
   namespace: flux-system
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   prune: true
+  deletionPolicy: Orphan
   interval: 10m0s
   retryInterval: 30s
   timeout: 5m0s

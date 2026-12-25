@@ -85,7 +85,7 @@ kubectl get pods -n agent-gateway
 ### Hand Maku a first task
 
 Pick a repository the factory serves: its `Repository` object is in
-`tooling/base/agent-factory/resources/`, and its `.github/agent-factory.yaml` names this cluster.
+`tooling/base/agent-factory/resources/`, and its `.github/maku.yaml` names this cluster.
 Open a small, well-defined issue there and add the `factory/ready` label. Maku opens a room you can
 watch, and a pull request when the work is done. Maku's
 [first-task guide]({{< maku "use/workflow/your-first-task/" >}}) walks through every entry point,

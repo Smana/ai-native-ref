@@ -128,8 +128,8 @@ spec:
   # CD22: a revision of another task runs before new intake. One wait reason, no reservation; the review
   # WIP cap and the run slot are still checked first.
   caps: {activeTasks: 3, concurrentRuns: 4, tasksPerDay: 30, maxTextBytes: 14336, awaitingHumanWIP: 5, preferRevisions: true}
-  # CD23: one final spend fact after the settle window, so the card's dollars stop moving.
-  facts: {finalSpend: true}
+  # CD23's final spend fact (one after the settle window, so the card's dollars stop moving) is Maku's
+  # default since v0.67.0: no facts key.
   # CD12: the reviewer's comments and the failing check's annotations in a revision brief.
   brief: {ciEvidence: true}
   budgets:

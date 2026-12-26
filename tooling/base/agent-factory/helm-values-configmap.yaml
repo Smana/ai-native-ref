@@ -49,9 +49,9 @@ data:
       enabled: true
       image:
         repository: ghcr.io/smana/maku-factory
-        # maku v0.66.0 the chart's appVersion.
+        # maku v0.67.0-rc.1 the chart's appVersion.
         # renovate: datasource=docker depName=ghcr.io/smana/maku-factory
-        tag: "v0.66.0@sha256:ccb457f7c988230d8aa13132eee1015470c8e2637e510fa774cac7c6711af24a"
+        tag: "v0.67.0-rc.1@sha256:c9839ec02c434b1b6ce8c638b2950fb8ca9bf8d40e8c5a6a837e05f40f318414"
       # Each custom role's brief (Factory.spec.roles, resources/factory.yaml), projected at
       # /etc/agent-factory/config/roles/<file>. A brief is text the role's run reads: no credential,
       # no host name.
@@ -164,6 +164,11 @@ data:
           access:
             links: broker
             ttl: 5m
+          # The broker's own calls (forge_read, Maku v0.67.0: a run's failed CI job logs), checked by the
+          # apiserver through TokenReview as the broker checks a run's: no JWKS fetch.
+          systemIssuerMode: tokenreview
+          systemPrincipals:
+            system:serviceaccount:agent-system:room-broker: system:broker
           # Sponsored principals (factory interfaces part 2), none declared (D4): a gcp-0 session declares
           # the Slack App in gcp-0's copy (runbook 18). It needs meter.prices, and projectIDFile beside it;
           # the chart mounts both files from sponsoredSecret (agent-factory-sponsored, optional). The name

@@ -7,7 +7,7 @@ aliases:
 weight: 30
 diataxis: how-to
 description: "Connect coding clients (OpenCode, Continue, Copilot CLI, OpenWebUI) to ai-gateway for self-hosted and frontier models."
-lastVerified: 2026-12-18
+lastVerified: 2026-12-26
 ---
 
 This page configures coding clients to call **`ai-gateway`** for chat, edits, and FIM autocomplete on this deployment. To hand off background tasks to Maku from your coding agent (`maku setup <client>` and the `/maku` MCP tools), see Maku's [Coding agents guide]({{< maku "use/interfaces/coding-agents/" >}}) and [CLI reference]({{< maku "reference/cli/" >}}).
@@ -40,29 +40,13 @@ Both endpoints are Tailscale-fronted (`tag:k8s` ACL, see [Private Access](https:
 
 ## Authentication
 
-Clients send `Authorization: Bearer <key>`. An Envoy Gateway `SecurityPolicy` (`infrastructure/base/envoy-ai-gateway/security-policy.yaml`) compares it with Secret `ai-gateway-api-keys` in `envoy-ai-gateway-system`. Read a key into an environment variable and never paste it into a config file.
-
-| | AWS | GCP |
-|---|---|---|
-| Source | AWS Secrets Manager entry `platform-llm-api-keys` | Generated in-cluster by External Secrets `Password` generators (`refreshPolicy: CreatedOnce`) |
-| Identities | `openwebui_apikey`, `promptfoo_apikey` | `openwebui`, `promptfoo` |
-
-On AWS:
+Clients send `Authorization: Bearer <key>`. A Gateway-scoped `AgentgatewayPolicy` (`infrastructure/base/ai-gateway/policy.yaml`) checks the key against per-client Secrets in namespace `ai-gateway`. Each key is generated once in-cluster and published to OpenBao under `platform/ai-gateway/clients/<client>`. Read a key into an environment variable and never paste it into a config file.
 
 ```bash
-export OPENAI_API_KEY=$(aws secretsmanager get-secret-value \
-  --secret-id platform-llm-api-keys \
-  --query SecretString --output text | jq -r .openwebui_apikey)
+export OPENAI_API_KEY=$(bao kv get -mount=platform -field=api_key ai-gateway/clients/<client>)
 ```
 
-On GCP:
-
-```bash
-export OPENAI_API_KEY=$(kubectl get secret -n envoy-ai-gateway-system ai-gateway-api-keys \
-  -o jsonpath='{.data.openwebui}' | base64 -d)
-```
-
-To onboard another identity, add a key in `infrastructure/base/envoy-ai-gateway/api-keys-externalsecret.yaml` (AWS) or `infrastructure/gcp-0/envoy-ai-gateway/password-generators.yaml` and `api-keys-patch.yaml` (GCP). Daily token budgets are counted in shadow mode ([ADR-0050]({{< relref "/docs/decisions/0050-token-budgets-envoy-gateway-rate-limit.md" >}})).
+To onboard another identity, add a file under `infrastructure/base/ai-gateway/clients/` and list it in `infrastructure/base/ai-gateway/clients/kustomization.yaml`. Hourly per-client token limits are enforced locally by the gateway ([ADR-0066]({{< relref "/docs/decisions/0066-one-gateway-technology-for-serving-and-agents.md" >}})).
 
 ## Models exposed
 

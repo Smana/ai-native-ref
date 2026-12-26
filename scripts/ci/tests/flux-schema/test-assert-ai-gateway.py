@@ -97,6 +97,8 @@ broken("the agents' gateway named", "AIG8", lambda o: get(o, "VMPodScrape", "ai-
        .update(namespaceSelector={"matchNames": ["agent-gateway"]}))
 one = copy.deepcopy(BASE) + [fim("a")]
 check("one owner of /v1/completions passes", errors(one) == [], str(errors(one)))
+broken("an Envoy object left behind", "AIG9", lambda o: o.append(
+    {"apiVersion": "gateway.envoyproxy.io/v1alpha1", "kind": "Backend", "metadata": {"name": "b", "namespace": "llm"}}))
 
 print("all passed" if not FAILURES else f"{len(FAILURES)} failed: {', '.join(FAILURES)}")
 sys.exit(1 if FAILURES else 0)

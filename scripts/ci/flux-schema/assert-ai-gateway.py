@@ -16,6 +16,7 @@ Every object below is valid alone; breaking a rule leaves the gateway serving, b
   AIG7  At most one HTTPRoute claims /v1/completions: the path carries no model, so a
         second claim's autocomplete would be answered by the first one's model.
   AIG8  Nothing in ai-gateway names the agents' gateway namespace.
+  AIG9  No envoyproxy.io object is left in the bundle.
 
 Usage: assert-ai-gateway.py [BUNDLE_DIR]    (default .bundle)
 Exit:  0 clean, 1 violations (each printed), 2 bundle missing.
@@ -211,8 +212,13 @@ def check_independence(objs):
             for o in objs if meta(o).get("namespace") == NS and re.search(r'"agent-gateway"', json.dumps(o, default=str))]
 
 
+def check_no_envoy(objs):
+    return [f"AIG9: {ref(o)} is an {o['apiVersion']} object; ai-gateway runs on agentgateway"
+            for o in objs if "envoyproxy.io" in str(o.get("apiVersion"))]
+
+
 CHECKS = [check_gateway, check_keys_required, check_key_secrets, check_limits, check_no_content,
-          check_hosted_models, check_completions, check_independence]
+          check_hosted_models, check_completions, check_independence, check_no_envoy]
 
 
 def main(argv):

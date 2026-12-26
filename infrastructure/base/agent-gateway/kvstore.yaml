@@ -1,7 +1,6 @@
-# B1-B2 counters (ADR-0053, design D4). Our own store, not ai-gateway's: that
-# password lives in envoy-gateway-system, and agent budgets never share a bucket
-# with B3-B5. Ephemeral, like that one: a restart resets the day, which costs
-# nothing in shadow mode.
+# B1-B2 counters (ADR-0053, design D4). Dedicated to agent-gateway: ai-gateway
+# uses local in-memory token limits and shares no state with agent budgets.
+# Ephemeral: a restart resets the day.
 #
 # The password is generated in-cluster, not read from OpenBao: the counters are
 # ephemeral, so a per-cluster password loses nothing and a bootstrap needs no

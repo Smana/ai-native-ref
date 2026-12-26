@@ -1,6 +1,6 @@
-# agentgateway speaks Envoy's RLS v3 but bundles no server (gap G1): this is
-# envoyproxy/ratelimit, the image and digest Envoy Gateway runs for ai-gateway,
-# with a static config instead of Envoy Gateway's xDS.
+# agentgateway speaks Envoy's RLS v3 but bundles no server (gap G1): this runs
+# envoyproxy/ratelimit with a static ConfigMap for the agent router's global
+# token buckets.
 #
 # Limits are in reference tokens (design D11: USD / $1.70 per M), sized so the
 # gateway never refuses before the factory would (agent-factory values, gate AG8):

@@ -1,37 +1,27 @@
 #!/usr/bin/env bash
 # Live checks L1-L8 (open-issues research, 2026-10-15; the gap matrix's P1-P8
-# adapted) against an agentgateway Gateway: the PoC agw-poc/agent-router-agw
-# (default), or the real agent-gateway/agent-router (--gateway real, plan B.6).
+# adapted) against the agent-gateway/agent-router Gateway.
 #
-# usage: agentgateway-poc-live-check.sh [--gateway poc|real] [--skip-drain] [--skip-restart] [--log FILE]
+# usage: agentgateway-poc-live-check.sh [--gateway real] [--skip-drain] [--skip-restart] [--log FILE]
 #
 # Uses the CURRENT kube context, and writes the whole run to a log (default
-# ./agentgateway-live-check-<gateway>-<UTC time>.log): L8 needs a full captured log.
+# ./agentgateway-live-check-real-<UTC time>.log): L8 needs a full captured log.
 #
-# poc: creates two throwaway pods (agw-poc-clients, agw-poc) and deletes them on
-# exit, makes five GLM-5.3 calls of max_tokens 16 through the PoC's own Z.ai key,
-# deletes the PoC proxy pods once (L4) and restarts the agentgateway controller
-# and one PoC target once (L3). It touches nothing outside agentgateway-system,
-# agw-poc and agw-poc-clients.
-#
-# real: L1-L8 against phase C's routes (AGW-3), plus a throwaway echo, all
-# labelled agw-live-check=true and deleted on exit: a Sandbox client in agents,
-# an echo Deployment, Service and HTTPRoute (/echo) in agent-system, an echo MCP
-# backend with a generated key and its route (/mcp with header x-agw-check: mcp)
-# and Allow list, and one additive CNP each in agents, agent-system and
-# agent-gateway. It makes five GLM-5.3 calls of max_tokens 16 on the agents' own
-# Z.ai key (L1-L2), lists and calls MCP tools as a non-run implementer (L3: the
-# room broker refuses a non-run, so its key is proven by its rejection counter),
-# restarts the agentgateway controller and the throwaway echo once (L3), reads
-# the proxies' token metrics (L6) and deletes the real proxy pods once (L4): no
-# run uses them before the cutover. Nothing on the Envoy agent-router is touched.
+# Creates a throwaway Sandbox client in agents, an echo Deployment, Service and
+# HTTPRoute (/echo) in agent-system, an echo MCP backend with a generated key
+# and its route (/mcp with header x-agw-check: mcp) and Allow list, and one
+# additive CNP each in agents, agent-system and agent-gateway (all labelled
+# agw-live-check=true and deleted on exit). It makes five GLM-5.3 calls of
+# max_tokens 16 on the agents' own Z.ai key (L1-L2), lists and calls MCP tools
+# as a non-run implementer (L3: the room broker refuses a non-run, so its key is
+# proven by its rejection counter), restarts the agentgateway controller and the
+# throwaway echo once (L3), reads the proxies' token metrics (L6) and deletes
+# the proxy pods once (L4).
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-ROOT=$(cd "$HERE/../../.." && pwd)
 CHECKS="$HERE/agentgateway-poc-checks.py"
-# Phase H deletes the PoC: move this file next to the script then.
-ECHO_SERVER="$ROOT/infrastructure/aws-0/agentgateway-poc/echo-server.py"
-GATEWAY=poc SKIP_DRAIN=false SKIP_RESTART=false LOG=""
+ECHO_SERVER="$HERE/agentgateway-echo-server.py"
+GATEWAY=real SKIP_DRAIN=false SKIP_RESTART=false LOG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --gateway) GATEWAY=${2:?}; shift ;;
@@ -42,7 +32,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case "$GATEWAY" in poc|real) ;; *) echo "--gateway is poc or real" >&2; exit 2 ;; esac
+case "$GATEWAY" in real) ;; *) echo "--gateway must be real (the PoC was removed)" >&2; exit 2 ;; esac
 LOG=${LOG:-agentgateway-live-check-$GATEWAY-$(date -u +%Y%m%dT%H%M%SZ).log}
 exec > >(tee -a "$LOG") 2>&1
 K=kubectl
@@ -56,38 +46,6 @@ assert() { # message command...
   if "$@"; then pass "$msg"; else fail "$msg"; fi
 }
 
-pod() { # name namespace serviceaccount label audiences...
-  local name=$1 ns=$2 sa=$3 label=$4; shift 4
-  local sources=""
-  for aud in "$@"; do
-    sources+="          - serviceAccountToken: {audience: agw-poc.$aud, expirationSeconds: 3600, path: ${aud##*.}}"$'\n'
-  done
-  $K apply -f - >/dev/null <<EOF
-apiVersion: v1
-kind: Pod
-metadata:
-  name: $name
-  namespace: $ns
-  labels: {app.kubernetes.io/name: $label}
-spec:
-  serviceAccountName: $sa
-  automountServiceAccountToken: false
-  restartPolicy: Never
-  securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
-  containers:
-    - name: c
-      image: $IMAGE
-      command: ["sleep", "3600"]
-      resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 500m, memory: 128Mi}}
-      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: false, capabilities: {drop: ["ALL"]}}
-      volumeMounts: [{name: tok, mountPath: /var/run/agw, readOnly: true}]
-  volumes:
-    - name: tok
-      projected:
-        sources:
-$sources
-EOF
-}
 run() { # namespace pod check args... (AGW_URL/AGW_SUB_NS pass through `env`)
   local ns=$1 p=$2; shift 2
   $K -n "$ns" exec -i "$p" -- env "AGW_URL=${AGW_URL:-}" "AGW_SUB_NS=${AGW_SUB_NS:-}" python3 - "$@" < "$CHECKS" || FAILED=1
@@ -387,58 +345,7 @@ real() {
   fi
 }
 
-# ---------------------------------------------------------------- the PoC
-poc_cleanup() {
-  $K -n agw-poc-clients delete pod agw-poc-check --ignore-not-found --wait=false >/dev/null
-  $K -n agw-poc delete pod agw-rogue --ignore-not-found --wait=false >/dev/null
-}
-poc() {
-  trap poc_cleanup EXIT
-
-  echo "== preconditions"
-  $K -n agw-poc wait gateway/agent-router-agw --for=condition=Programmed --timeout=60s
-  $K -n agent-system get agentgatewaybackend agw-poc-zai agw-poc-zai-anthropic
-  $K -n agentgateway-system get deploy agentgateway -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
-
-  pod agw-poc-check agw-poc-clients implementer agw-poc-check implementer.public implementer.internal
-  pod agw-rogue agw-poc rogue agw-rogue implementer.public
-  $K -n agw-poc-clients wait pod/agw-poc-check --for=condition=Ready --timeout=120s >/dev/null
-  $K -n agw-poc wait pod/agw-rogue --for=condition=Ready --timeout=120s >/dev/null
-
-  echo "== L8/P1/P2 identity"; run agw-poc-clients agw-poc-check identity; run agw-poc agw-rogue rogue
-  echo "== L7/N3 /v1/models"; run agw-poc-clients agw-poc-check models
-  echo "== L1/L2 Z.ai (real GLM-5.3 calls, max_tokens 16)"; run agw-poc-clients agw-poc-check llm
-  echo "== L3 MCP federation"; run agw-poc-clients agw-poc-check mcp open
-  if ! $SKIP_RESTART; then
-    $K -n agentgateway-system rollout restart deploy/agentgateway >/dev/null
-    $K -n agentgateway-system rollout status deploy/agentgateway --timeout=180s >/dev/null
-    run agw-poc-clients agw-poc-check mcp after-controller-restart
-    $K -n agw-poc rollout restart deploy/agw-echo >/dev/null
-    $K -n agw-poc rollout status deploy/agw-echo --timeout=120s >/dev/null
-    run agw-poc-clients agw-poc-check mcp after-target-restart
-  fi
-
-  echo "== L6 gen_ai token usage by type (every proxy replica)"
-  scrape agw-poc gateway.networking.k8s.io/gateway-name=agent-router-agw 15020 \
-    '^agentgateway_gen_ai_client_token_usage_sum' \
-    | sed -E 's/.*gen_ai_token_type="([a-z_]+)".*ar_agent="([^"]*)".*\} (.*)/  \1 \2 \3/'
-  echo "  expect input, output and input_cache_read for agw-poc-clients:implementer; input includes the cache"
-
-  if ! $SKIP_DRAIN; then
-    echo "== L4/N1 drain: a 200s stream, every proxy pod deleted 10s in"
-    $K -n agw-poc-clients exec -i agw-poc-check -- python3 - drain 200 < "$CHECKS" &
-    stream=$!
-    sleep 10
-    $K -n agw-poc delete pod -l gateway.networking.k8s.io/gateway-name=agent-router-agw --wait=false
-    wait "$stream" || FAILED=1
-  fi
-
-  echo "== L5: proven on kind only (no sub-less token can be minted against the EKS JWKS);"
-  echo "   live, listener-public requires: $($K -n agw-poc get agentgatewaypolicy listener-public \
-    -o jsonpath='{.spec.traffic.jwtAuthentication.providers[0].validation.requiredClaims}')"
-}
-
-"$GATEWAY"
+real
 echo "finished: $(date -u +%FT%TZ)  log: $LOG"
 if [ "$FAILED" != 0 ]; then echo "SOME CHECKS FAILED"; exit 1; fi
 echo "ALL CHECKS PASSED"

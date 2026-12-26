@@ -14,31 +14,30 @@ the LLM-platform resources — are created on a fresh cluster.
 | `runtimeclass-nvidia` | `infrastructure/base/runtimeclass-nvidia` | RuntimeClass `nvidia` (Bottlerocket NVIDIA AMI advertises GPU natively — no DaemonSet) |
 | `llm-platform-gpu-nodepools` | `infrastructure/base/karpenter-nodepools-gpu` | Karpenter `gpu-l4` NodePool + EC2NodeClass |
 | `llm-platform-apps` | `apps/llm` | Shared dashboards/alerts + OpenWebUI + InferenceService claims |
-| `llm-platform-promptfoo` | `tooling/base/promptfoo` | Nightly Promptfoo eval CronJob — gated under the LLM umbrella so it doesn't fire when SR is suspended |
+| `llm-platform-promptfoo` | `tooling/base/promptfoo` | Promptfoo eval CronJob — gated under the LLM umbrella |
 
-The gateway layer these children attach to is the `ai-gateway` umbrella, suspended by default:
-resume it first. See `../aws-0-ai-gateway/README.md`.
+The gateway layer these children attach to is the `ai-gateway` umbrella (`serving-gateway`),
+suspended by default: resume it first. See [`../aws-0-ai-gateway/README.md`](../aws-0-ai-gateway/README.md).
+
+## Model weights
+
+Weights are delivered as signed OCI image volumes — no cluster-side download job or writable weights
+volume is used. See [`models/README.md`](../../models/README.md) for the catalogue and image build
+workflow.
 
 ## Client tier
 
-Three canonical client surfaces consume the platform. Each has a defined role:
-
-| Client | Role | Backing model | Migration spec |
+| Client | Role | Backing model | Reference |
 |---|---|---|---|
-| **OpenCode TUI** | Experimental occasional-use coding-agent client (Claude Code stays primary) | `xplane-qwen-coder` (primary); per-subagent dispatch (qwen3-8b for review/plan/Explore) | [`Smana/opencode-config`](https://github.com/Smana/opencode-config) — `docs/2026-05-05-opencode-migration-design.md` |
-| **Continue VSCode** | IDE inline FIM tab-completion + chat | `xplane-qwen-coder-fim` (FIM); `xplane-qwen-coder` (chat) | per-laptop config in [Coding clients](https://airef.ogenki.io/docs/use/coding-clients/) |
-| **OpenWebUI** | Web chat for non-coding general questions | `MoM` (SR cascade routes by domain) | configured via `apps/base/openwebui/app.yaml` |
-
-Once enabled, see [Coding clients](https://airef.ogenki.io/docs/use/coding-clients/)
-for copy-paste configuration and verification with `curl` (covers
-common failure modes: 404 model-not-found, missing/invalid API key,
-tab-complete falling back to chat).
+| **OpenCode TUI** | Coding-agent client | `xplane-gemma-4-26b` / `tier-frontier` | [Coding clients](https://airef.ogenki.io/docs/use/coding-clients/) |
+| **Continue VSCode** | IDE chat + completion | `xplane-gemma-4-26b` | [Coding clients](https://airef.ogenki.io/docs/use/coding-clients/) |
+| **OpenWebUI** | Web chat in-cluster | `xplane-gemma-4-26b` / `tier-frontier` | `apps/base/openwebui/app.yaml` |
 
 ## Enable
 
 ```bash
 # llm-platform dependsOn ai-gateway; resume it first or llm-platform stalls
-# on "dependency 'flux-system/ai-gateway' is not ready".
+# on "dependency 'flux-system/serving-gateway' is not ready".
 flux resume kustomization ai-gateway -n flux-system
 flux resume kustomization llm-platform -n flux-system
 ```
@@ -49,14 +48,8 @@ After resume, watch the children come up:
 flux get kustomizations -n flux-system | grep llm-platform
 ```
 
-The OpenTofu side (`opentofu/aws/llm-platform/`) is gated separately with
-`$TM_LLM_PLATFORM_ENABLED=true`. Both gates must be released for an
-end-to-end deploy. See `opentofu/aws/llm-platform/README.md`.
-
-### AWS Secrets Manager bootstrap
-
-See [`../aws-0-ai-gateway/README.md`](../aws-0-ai-gateway/README.md#secrets-this-layer-reads):
-`platform-llm-api-keys` backs the gateway layer's own auth, not just this umbrella's apps.
+Client API keys are generated and published automatically by `serving-gateway`; see
+[`../aws-0-ai-gateway/README.md`](../aws-0-ai-gateway/README.md#secrets-this-layer-reads-and-writes).
 
 ## Disable (preserve cluster state)
 
@@ -75,43 +68,21 @@ flux suspend kustomization llm-platform -n flux-system
 flux delete kustomization \
   llm-platform-apps llm-platform-gpu-nodepools llm-platform-promptfoo runtimeclass-nvidia \
   -n flux-system --silent
-
-# Then drop the AWS-side resources:
-TM_LLM_PLATFORM_ENABLED=true terramate -C opentofu/aws/llm-platform script run destroy
 ```
 
 ## Whole-cluster destroy (including this LLM stack)
 
-`terramate script run --reverse destroy` from `opentofu/` walks every
-stack in reverse dependency order; the LLM platform tofu stack is
-opt-in, so the env var must be set:
-
 ```bash
-# 1. Drop LLM workloads in K8s first (so EFS mount targets and EKS
-#    Pod Identity associations have no live consumers when tofu
-#    destroy runs).
+# 1. Drop LLM workloads in K8s first.
 flux suspend kustomization llm-platform -n flux-system
 flux delete kustomization \
   llm-platform-apps llm-platform-gpu-nodepools llm-platform-promptfoo runtimeclass-nvidia \
   -n flux-system --silent
 
-# 2. Walk all stacks in reverse — single y/n prompt at the start.
+# 2. Walk all host stacks in reverse — single y/n prompt at the start.
 cd opentofu/
-TM_LLM_PLATFORM_ENABLED=true terramate script run --reverse destroy
+terramate script run --reverse destroy
 ```
 
-**Data preserved** (orphan policy on the Crossplane Bucket MRs — see
-`infrastructure/base/cloudnative-pg/s3-bucket.yaml` and
-`security/base/openbao-snapshot/s3-bucket.yaml`; the model weights bucket
-manifest was retired in favor of OCI model-weights images, see
-`models/README.md`):
-
-- `s3://eu-west-3-ogenki-llm-models/` — the Hugging Face model weights
-- `s3://eu-west-3-ogenki-cnpg-backups/` — Zitadel + Harbor + image-gallery Postgres backups
-- `s3://eu-west-3-ogenki-openbao-snapshot/` — OpenBao raft DR snapshots
-
-The S3 Files filesystem (`fs-...`) and access points are *not*
-preserved — they're recreated on the next deploy, and the underlying
-S3 bucket data is what they re-mount.
-
-The retired `v0.9.33` Qwen/LlamaGuard fleet, S3 Files PVC, HuggingFace preload Job/EPI, and hand-written `ai-gateway-routes/` manifests have been removed in preparation for `crossplane-configuration` `v0.10.0`. See `models/README.md` for OCI model-weights images.
+Persistent model registries (`opentofu/aws/model-registry`) outlive clusters and are never destroyed
+by the default destroy script.

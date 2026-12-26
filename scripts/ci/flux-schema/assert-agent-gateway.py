@@ -336,9 +336,14 @@ def policies(objs):
     return kind(objs, "AgentgatewayPolicy")
 
 
+# The human gateway: other clients, other rules, judged by assert-ai-gateway.py.
+ELSEWHERE = {("ai-gateway", "ai-gateway")}
+
+
 def gateways(objs):
-    """(Gateway, Profile or None) for every Gateway of class agentgateway."""
-    return [(g, PROFILES.get(key(g))) for g in kind(objs, "Gateway") if spec_of(g).get("gatewayClassName") == CLASS]
+    """(Gateway, Profile or None) for every Gateway of class agentgateway this gate judges."""
+    return [(g, PROFILES.get(key(g))) for g in kind(objs, "Gateway")
+            if spec_of(g).get("gatewayClassName") == CLASS and key(g) not in ELSEWHERE]
 
 
 def profiled(objs):

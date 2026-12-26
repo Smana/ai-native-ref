@@ -1,7 +1,7 @@
 ---
 # T031-T033 — OpenWebUI: Tailscale-fronted chat UI for the LLM platform.
-# Talks OpenAI-compatible HTTP to the Semantic Router service inside the
-# cluster (no Tailscale loopback for internal traffic).
+# Talks OpenAI-compatible HTTP to ai-gateway inside the cluster (no
+# Tailscale loopback for internal traffic).
 apiVersion: cloud.ogenki.io/v1alpha1
 kind: App
 metadata:
@@ -75,20 +75,15 @@ spec:
       periodSeconds: 10
 
   env:
-    # Envoy AI Gateway data-plane Service is the OpenAI-compatible
-    # entry point. The Service name is pinned via
-    # EnvoyProxy.spec.provider.kubernetes.envoyService.name=ai-gateway
-    # in infrastructure/base/envoy-ai-gateway/envoyproxy.yaml. The
-    # AI Gateway extproc sets x-ai-eg-model from body.model; the route
-    # dispatches directly to each model's AIServiceBackend → vLLM Service
-    # (SPEC-001 direct routing). `model: MoM` is resolved one filter earlier,
-    # by the Semantic Router ext_proc (gRPC :50051) at http_filters[0], which
-    # rewrites body.model itself — see the EnvoyPatchPolicy.
+    # ai-gateway (agentgateway) Service is the OpenAI-compatible entry point.
+    # Each model is routed by name to its backend in namespace llm or to the
+    # hosted tier-frontier model.
     - name: OPENAI_API_BASE_URL
-      value: "http://ai-gateway.envoy-gateway-system.svc.cluster.local:8080/v1"
-    # Gateway requires `Authorization: Bearer <key>` (B-1 SecurityPolicy
-    # in infrastructure/base/envoy-ai-gateway/). The OpenAI client in
-    # OpenWebUI prepends `Bearer ` to OPENAI_API_KEY automatically.
+      value: "http://ai-gateway.ai-gateway.svc.cluster.local:8080/v1"
+    # Gateway requires `Authorization: Bearer <key>` (Strict
+    # apiKeyAuthentication in infrastructure/base/ai-gateway/policy.yaml).
+    # The OpenAI client in OpenWebUI prepends `Bearer ` to OPENAI_API_KEY
+    # automatically.
     - name: OPENAI_API_KEY
       valueFrom:
         secretKeyRef:
@@ -97,9 +92,7 @@ spec:
     - name: WEBUI_NAME
       value: "Cloud Native Ref LLM"
     # Default model selection on first chat — pick the always-warm
-    # general-purpose chat model. SR's transparent cascade still kicks
-    # in based on prompt content (code → qwen-coder, etc.) so users
-    # don't need to switch models manually.
+    # general-purpose chat model.
     - name: DEFAULT_MODELS
       value: "xplane-qwen3-8b"
 
@@ -223,19 +216,13 @@ spec:
                 protocol: UDP
               - port: "53"
                 protocol: TCP
-      # OpenWebUI → AI Gateway data plane. The gateway terminates the
-      # OpenAI-compatible call; for `model: MoM` the Semantic Router
-      # ext_proc filter rewrites body.model to a concrete fleet model,
-      # then the route dispatches directly to that model's vLLM Service
-      # via its AIServiceBackend (SPEC-001 direct routing). OpenWebUI
-      # itself talks only to the gateway. Data-plane
-      # proxy pods live in envoy-gateway-system (the controller's
-      # namespace), not the parent Gateway's namespace.
+      # OpenWebUI → ai-gateway data plane. OpenWebUI talks only to the
+      # gateway, which authenticates the client key and routes by model
+      # name to vLLM or the hosted tier-frontier model.
       - toEndpoints:
           - matchLabels:
-              "io.kubernetes.pod.namespace": "envoy-gateway-system"
-              "gateway.envoyproxy.io/owning-gateway-name": "ai-gateway"
-              "gateway.envoyproxy.io/owning-gateway-namespace": "envoy-ai-gateway-system"
+              "io.kubernetes.pod.namespace": "ai-gateway"
+              "gateway.networking.k8s.io/gateway-name": "ai-gateway"
         toPorts:
           - ports:
               - port: "8080"

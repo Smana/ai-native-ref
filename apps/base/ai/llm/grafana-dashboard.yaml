@@ -283,11 +283,11 @@ spec:
           "id": 51,
           "type": "timeseries",
           "title": "AI Gateway request rate by response code",
-          "description": "Requests reaching the AI Gateway (`envoy-gateway-system`) listener, grouped by 2xx/4xx/5xx. 502s here typically mean upstream vLLM trouble.",
+          "description": "Requests reaching ai-gateway, by status. 503 is a stopped model being woken, 401 a bad key, 429 a client over its limit.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
           "gridPos": { "h": 8, "w": 12, "x": 0, "y": 42 },
           "targets": [
-            { "expr": "sum by (response_code_class) (rate(envoy_cluster_upstream_rq_xx{namespace=\"envoy-gateway-system\"}[5m]))", "legendFormat": "{{response_code_class}}xx", "refId": "A" }
+            { "expr": "sum by (status) (rate(agentgateway_requests_total{namespace=\"ai-gateway\"}[5m]))", "legendFormat": "{{status}}", "refId": "A" }
           ],
           "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 15 }, "unit": "reqps" } },
           "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "mean"] } }

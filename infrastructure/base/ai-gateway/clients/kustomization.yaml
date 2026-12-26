@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# One file per person or tool. Adding a client is one file and one line here.
+resources:
+  - store.yaml
+  - openwebui.yaml
+  - promptfoo.yaml
+  - smana.yaml

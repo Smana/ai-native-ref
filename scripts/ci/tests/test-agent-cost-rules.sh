@@ -19,12 +19,12 @@ def alert(rel, group_name, name):
     found[0].pop("annotations", None)
     return found[0]
 near = alert("observability/base/agent-platform/vmrule-platform.yaml", "agent-platform", "AnthropicFleetNearCap")
-frontier = alert("infrastructure/base/llm-gateway/vmrule-llm-gateway.yaml", "llm-gateway-budgets", "FrontierSpendGuardTripped")
+hosted = alert("infrastructure/base/ai-gateway/vmrule.yaml", "llm-gateway-budgets", "HostedModelSpendHigh")
 threshold = " > 13.6"
 if not near["expr"].endswith(threshold):
     raise SystemExit("AnthropicFleetNearCap threshold changed")
 fleet = {"record": "test:anthropic_fleet:usd24h", "expr": near["expr"][:-len(threshold)]}
-yaml.safe_dump({"groups": [{"name": "platform-cost-alerts", "rules": [near, frontier, fleet]}]},
+yaml.safe_dump({"groups": [{"name": "platform-cost-alerts", "rules": [near, hosted, fleet]}]},
                open(os.path.join(out, "rules.yaml"), "w"), sort_keys=False)
 PY
 cat >"$tmp/tests.yaml" <<'EOF'
@@ -51,15 +51,24 @@ tests:
         exp_alerts: [{exp_labels: {severity: warning}}]
   - interval: 1m
     input_series:
-      - {series: 'gen_ai_client_token_usage_sum{namespace="agent-gateway", gen_ai_original_model="claude-opus-5-5", gen_ai_token_type="input"}', values: '0+1000000x40'}
+      - {series: 'agentgateway_gen_ai_client_cost_usd_total{namespace="agent-gateway", client="alice"}', values: '0+2x40'}
     alert_rule_test:
-      - {eval_time: 30m, alertname: FrontierSpendGuardTripped, exp_alerts: []}
+      - {eval_time: 30m, alertname: HostedModelSpendHigh, exp_alerts: []}
   - interval: 1m
     input_series:
-      - {series: 'gen_ai_client_token_usage_sum{namespace="envoy-gateway-system", gen_ai_original_model="claude-opus-5-5", gen_ai_token_type="input"}', values: '0+1000000x40'}
+      - {series: 'agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway", client="alice"}', values: '0+1x40'}
+      - {series: 'agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway", client="bob"}', values: '0+1x40'}
     alert_rule_test:
+      - {eval_time: 10m, alertname: HostedModelSpendHigh, exp_alerts: []}
       - eval_time: 30m
-        alertname: FrontierSpendGuardTripped
+        alertname: HostedModelSpendHigh
+        exp_alerts: [{exp_labels: {severity: warning, component: ai}}]
+  - interval: 1m
+    input_series:
+      - {series: 'agentgateway_gen_ai_client_cost_usd_total{namespace="ai-gateway", client="alice"}', values: '35x40'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostedModelSpendHigh
         exp_alerts: [{exp_labels: {severity: warning, component: ai}}]
 EOF
 cd "$tmp" && promtool test rules tests.yaml

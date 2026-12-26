@@ -12,7 +12,6 @@ resources:
   - security-agent-policies.yaml
   - security-agent-secrets.yaml
   - infrastructure-agent-router.yaml
-  - infrastructure-agentgateway.yaml
   - infrastructure-agent-gateway.yaml
   - infrastructure-model-gateway.yaml
   - security-merge-gate-secrets.yaml

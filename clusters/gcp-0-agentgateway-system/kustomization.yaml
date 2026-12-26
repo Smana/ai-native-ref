@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# What both ai-gateway and agent-platform need: the agentgateway controller with its CRDs,
+# and the AI Flux sources. Either umbrella can be suspended alone; this one cannot.
+resources:
+  - flux-sources-ai.yaml
+  - infrastructure-agentgateway.yaml

@@ -260,6 +260,9 @@ got = gate.run(compliant(REAL))
 check("compliant agent-gateway/agent-router passes", got == [], f"got {got}")
 got = gate.run(compliant(REAL) + compliant(POC))
 check("the PoC beside the real Gateway passes", got == [], f"got {got}")
+got = gate.run(compliant() + [obj("Gateway", "ai-gateway", "ai-gateway", {"gatewayClassName": "agentgateway"},
+                                  api="gateway.networking.k8s.io/v1")])
+check("the human gateway is assert-ai-gateway.py's to judge", got == [], f"got {got}")
 check("sixteen checks", len(gate.CHECKS) == 16, f"got {len(gate.CHECKS)}")
 
 print("AG1 gateway")

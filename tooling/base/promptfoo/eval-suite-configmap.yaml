@@ -1,15 +1,8 @@
 ---
-# Promptfoo eval suite — runs against the AI Gateway (in-cluster) using
-# the general-purpose model. Pass-rate per category emits
+# Promptfoo eval suite — runs against ai-gateway (in-cluster) using
+# concrete model names. Pass-rate per category emits
 # `promptfoo_test_pass_rate{category="<...>"}` to VictoriaMetrics.
 # Stub set: 12 prompts across general / code / guardrail. Extend in place.
-#
-# NOTE: The original design routed through the Semantic Router cascade
-# (provider model: auto). SR cascade for /v1/chat/completions is not yet
-# implemented — SR currently exposes only the classifier endpoint on
-# :8080. Until the MoM cascade lands, promptfoo targets the AI Gateway
-# directly with a fixed model. Guardrail tests still exercise the
-# downstream LlamaGuard post-filter via the gateway pipeline.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -22,10 +15,10 @@ data:
     providers:
       - id: openai:chat:xplane-qwen3-8b
         config:
-          apiBaseUrl: http://ai-gateway.envoy-gateway-system.svc.cluster.local:8080/v1
+          apiBaseUrl: http://ai-gateway.ai-gateway.svc.cluster.local:8080/v1
           # apiKey is auto-detected from OPENAI_API_KEY env (injected
           # via the promptfoo-llm-api-key Secret in cronjob.yaml).
-          # The AI Gateway's SecurityPolicy enforces the key.
+          # ai-gateway's Strict apiKeyAuthentication policy enforces the key.
 
       # LoRA adapters mounted on the xplane-qwen-coder base (composition
       # v0.6.0+, PR #1434). Each adapter is addressable as its own model
@@ -35,11 +28,11 @@ data:
       # downloaded by the xplane-qwen-coder preload Job.
       - id: openai:chat:xplane-qwen-coder-sql-dpo
         config:
-          apiBaseUrl: http://ai-gateway.envoy-gateway-system.svc.cluster.local:8080/v1
+          apiBaseUrl: http://ai-gateway.ai-gateway.svc.cluster.local:8080/v1
 
       - id: openai:chat:xplane-qwen-coder-securecode
         config:
-          apiBaseUrl: http://ai-gateway.envoy-gateway-system.svc.cluster.local:8080/v1
+          apiBaseUrl: http://ai-gateway.ai-gateway.svc.cluster.local:8080/v1
 
     prompts:
       - "{{input}}"

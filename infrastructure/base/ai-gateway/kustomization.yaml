@@ -7,3 +7,8 @@ resources:
   - policy.yaml
   - model-catalog.yaml
   - tier-frontier.yaml
+  - clients
+  - httproute.yaml
+  - network-policy.yaml
+  - vmpodscrape.yaml
+  - vmrule.yaml

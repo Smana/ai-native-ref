@@ -18,9 +18,10 @@ data:
       - id: openai:chat:xplane-gemma-4-26b
         config:
           apiBaseUrl: http://ai-gateway.ai-gateway.svc.cluster.local:8080/v1
-          # Non-zero temperature prevents Gemma 4 greedy reasoning loops
-          # (at temperature: 0, the edit case oscillates until max_tokens with content: null).
-          temperature: 0.2
+          # Gemma 4 recommended sampling (temperature 0 and 0.2 can trap the
+          # gemma4 reasoning parser in a thinking loop until max_tokens).
+          temperature: 1.0
+          top_p: 0.95
           max_tokens: 4096
           # Evaluate message.content, not reasoning_content (Promptfoo defaults showThinking: true).
           showThinking: false

@@ -84,28 +84,19 @@ Karpenter NodePool `gpu-l4`:
 Spot reclaim can still force a 30–90s multi-AZ PVC re-attach. That is an
 accepted trade for a personal platform and would not be for a team tier.
 
-## Weights on shared storage
+## Weights as read-only OCI image volumes
 
-An Amazon S3 Files filesystem — POSIX semantics over S3 — is mounted RWX at
-`/models` by both the preload Job and the serving pod, each under its own
-`subPath`.
-
-One operational must-know: the PV is provisioned out-of-band, with a
-hand-copied `volumeHandle` in the retired `models-pvc.yaml` manifest that every
-`tofu apply` of `opentofu/aws/llm-platform/` regenerates. After a rebuild,
-fetch it with `tofu -chdir=opentofu/aws/llm-platform output -raw volume_handle`,
-update that file, and delete the existing PV+PVC so Flux recreates them
-(`volumeHandle` is immutable) — otherwise every mount fails against the old
-filesystem id.
+Model weights ship as digest-pinned, cosign-signed OCI `ImageVolume` artifacts in
+private ECR / Artifact Registry (`xplane-models`), built offline by GitHub
+Actions (`.github/workflows/model-weights.yaml`). Each `InferenceService` mounts
+its immutable digest read-only at `/models/base` onto the GPU node's local NVMe
+RAID0 containerd storage — zero CSI driver, zero PVC, and zero runtime Hugging
+Face egress (`HF_HUB_OFFLINE=1`).
 
 The consequence worth understanding: **the serving pod never fetches
-weights itself.** They arrive over the CSI mount, so each claim's serving
-ServiceAccount carries only a per-claim **read-only** EKS Pod Identity,
-scoped to its own weights prefix and rendered by the composition — write
-access belongs solely to the shared preload Job's identity
-(`xplane-llm-models-preload`). That is also why the serving pod's egress
-policy can be kube-dns only, while `world:443` is granted solely to the
-short-lived preload Job — the runtime pod cannot reach HuggingFace even in
+weights from Hugging Face itself.** Containerd pulls the signed digest directly
+from the cloud registry using node-level pull credentials, so the runtime pod's
+egress policy stays kube-dns only and cannot reach the public internet even in
 principle.
 
 [ADR-0004]({{< relref "/docs/decisions/0004-amazon-s3-files-for-model-weights-storage.md" >}})

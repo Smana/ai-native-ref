@@ -10,8 +10,11 @@
   `protectedFiles`, `monitor.flux` and `evidence: low`. No file in `resources/` duplicates a
   non-excluded catalog policy, and the seven empty policies (`docs-links`, `revert`, `docs`,
   `dashboards`, `scripts`, `tests`, `review`) are deleted from `resources/`.
-- No `MergePolicy` sets `requires` or a workflow field (`harness`, `harnessAllowed`, `escalation`,
-  `testFirst`, `checks`).
+- Only `alert-rules` and `tested-fix` set `requires`, each with `plan` and `tests` (a test contract is
+  their correctness signal). No `MergePolicy` sets a workflow field (`harness`, `harnessAllowed`,
+  `escalation`, `testFirst`, `checks`).
+- A policy that requires `tests` can hold one: every repository that binds it declares
+  `merge.contractCheck`, and the policy does not set `modifyOnly`, which refuses an added test file.
 - No binding uses `mode: "off"` or `mode: "disabled"` or names a deleted empty policy; every binding
   names a policy from the chart catalog or `resources/`.
 - The guardrail defaults (MR7): no policy or binding above 10 files, 300 lines or 5 a day unless the
@@ -126,12 +129,16 @@ def over(spec):
     return [f"{k} {spec[k]} > {guard[k]}" for k in factory_config.CAPS if spec.get(k) and spec[k] > guard[k]]
 
 
+# The policies whose signal is a test contract, and the stages each asks for.
+REQUIRES = {"alert-rules": ["plan", "tests"], "tested-fix": ["plan", "tests", "review"]}
+
 all_policies = policies(docs)
 for name, spec in all_policies.items():
     check(f"MergePolicy/{name}: within the guardrails {over(spec) or ''}", not over(spec))
-    check(f"MergePolicy/{name}: no workflow fields, and requires only on alert-rules (a plan first)",
-          spec.get("requires") == (["plan"] if name == "alert-rules" else None)
-          and not any(k in spec for k in WORKFLOW_FIELDS))
+    check(f"MergePolicy/{name}: no workflow fields, and requires is {REQUIRES.get(name)}",
+          spec.get("requires") == REQUIRES.get(name) and not any(k in spec for k in WORKFLOW_FIELDS))
+    if "tests" in (spec.get("requires") or []):
+        check(f"MergePolicy/{name}: a contract may add a test file (no modifyOnly)", not spec.get("modifyOnly"))
 
 repos = repositories(docs)
 for name, spec in repos.items():
@@ -147,6 +154,9 @@ for name, spec in repos.items():
         p = all_policies.get(b["name"], {})
         bounded = b["name"] in BUILT_IN_SHAPE or p.get("diffShape") or p.get("allowedFiles") or b.get("allowedFiles")
         check(f"{where}: bounded (allowedFiles or a diffShape), not Unbounded", bool(bounded))
+        if "tests" in (p.get("requires") or []):
+            check(f"{where}: merge.contractCheck is set, or its test contract is never proven",
+                  bool(merge.get("contractCheck")))
 
 anr_bindings = {b["name"]: b for b in repos["ai-native-ref"].get("mergePolicies") or []}
 check("Repository/ai-native-ref: binds docs in shadow narrowed to ^website/content/.+\\.md$ and 60 lines",
@@ -167,6 +177,9 @@ check("Repository/cloud-native-ref: binds docs-links live; docs, dead-links, dep
           "deps-patch": "shadow",
           "deps-minor": "shadow",
       })
+
+check("Repository/image-gallery: binds tested-fix, in shadow",
+      {b["name"]: b["mode"] for b in repos["image-gallery"].get("mergePolicies") or []} == {"tested-fix": "shadow"})
 
 check("Repository/cloud-native-ref: merge.autoRevert, the live class's rollback",
       (repos["cloud-native-ref"].get("merge") or {}).get("autoRevert") is True)

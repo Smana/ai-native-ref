@@ -23,3 +23,4 @@ resources:
   - mergepolicy-deps-patch.yaml
   - mergepolicy-deps-minor.yaml
   - mergepolicy-kb-entries.yaml
+  - mergepolicy-tested-fix.yaml

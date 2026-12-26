@@ -16,7 +16,7 @@ data:
       config:
         skillScan:
           enabled: true
-          # maku v0.67.0-rc.1's scanner image, the factory's release.
-          image: ghcr.io/smana/maku-skillspector@sha256:576c2988a0e8fe2f85044c57c1b56b1c66019d1f922ba989c608d8f9fb6776f9
+          # maku v0.67.0-rc.2's scanner image, the factory's release.
+          image: ghcr.io/smana/maku-skillspector@sha256:952c46b582dbb2135b3c59d547cfa045d892c5456e0374f237af46f4702cbe7e
           namespace: maku-skill-scan
           isolation: cilium

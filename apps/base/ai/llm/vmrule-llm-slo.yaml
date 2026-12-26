@@ -30,10 +30,8 @@ spec:
               vLLM `{{ $labels.model_name }}` has had requests in its
               waiting queue for more than 60s. By the time this fires,
               users are already feeling slowness — this is a lagging
-              signal, NOT a scale trigger. The autoscaler should have
-              kicked in before we got here. If this fires repeatedly,
-              consider lowering `runningRatioThreshold` or
-              `cacheUtilizationThreshold` in the InferenceService claim.
+              signal, NOT a scale trigger. Check KV-cache pressure and
+              whether the single GPU is saturated.
             runbook_url: https://github.com/Smana/cloud-native-ref/blob/main/docs/specs/done/2026-Q2/0001-llm-platform-prometheus-autoscaling/spec.md#fr-006
 
         - alert: LLMTimeToFirstTokenBreached
@@ -55,31 +53,13 @@ spec:
               GPU KV-cache utilisation, batch saturation, and whether
               KEDA recently failed to scale up.
 
-        - alert: LLMReplicaScaleDownToZero
-          expr: |
-            max by (deployment, namespace) (
-              kube_deployment_status_replicas_available{namespace="llm",deployment=~"xplane-.*"}
-            ) == 0
-          for: 5m
-          labels:
-            severity: info
-            component: llm-platform
-          annotations:
-            summary: "{{ $labels.deployment }} scaled to 0 replicas"
-            description: |
-              `{{ $labels.deployment }}` has had 0 ready replicas for
-              5+ minutes. Production default is `minReplicas=1`; if
-              this fires, either the model is in demo `min=0` mode
-              (intentional cold-start showcase) or KEDA dropped below
-              the configured minReplicaCount (investigate).
-
     - name: llm-gateway-slo
       interval: 1m
       rules:
         # requested_model is what the client asked for (policy.yaml stores it); backend is the
         # model that answered, so a canary is another backend of the same requested_model.
         # A 503 is a model at zero being woken, so it is not an error here. A model that never
-        # comes up is LLMReplicaScaleDownToZero's job.
+        # comes up is InferenceServiceNotStarting's job.
         - record: gateway:request_rate:served_15m
           expr: |
             sum by (requested_model, backend) (

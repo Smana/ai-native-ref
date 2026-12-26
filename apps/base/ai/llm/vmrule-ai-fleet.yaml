@@ -33,26 +33,27 @@ spec:
               is in the ai-overview dashboard.
             dashboard: "https://grafana.${private_domain_name}/d/ai-overview"
 
-        - alert: LLMPlatformSemanticRouterDown
+        - alert: LLMGpuNodeOnDemand
+          # AWS only: the GKE class buys spot or nothing. On-demand costs about nine times the spot price.
           expr: |
-            absent(up{job="vllm-semantic-router"}) == 1
-            or sum(up{job="vllm-semantic-router"}) == 0
-          for: 5m
+            count by (instance_type) (
+              count by (node_name, instance_type) (karpenter_nodes_allocatable{nodepool="gpu-l4", capacity_type="on-demand"})
+            ) > 0
+          for: 1h
           labels:
-            severity: critical
+            severity: warning
             component: ai
           annotations:
-            summary: "Semantic Router scraping target absent / all replicas down"
+            summary: "The GPU node has been on-demand for an hour ({{ $labels.instance_type }})"
             description: |
-              vmagent has no live up{} samples for vllm-semantic-router.
-              All inference traffic flows through this component — outage means
-              the public LLM endpoint is broken.
+              No spot capacity was found when the model started. Stop the model and start it again to
+              ask for spot, or keep it and accept the price.
 
     - name: ai-eval
       rules:
         - alert: PromptfooRegression
-          # Pass-rate dropped below 0.85 for any category in the latest run.
-          # Promptfoo run cadence is nightly (CL-4 A); the metric is a gauge.
+          # Pass-rate dropped below 0.85 for any category in the latest manual run.
+          # The metric is a gauge pushed by the manual promptfoo CronJob.
           expr: promptfoo_test_pass_rate < 0.85
           for: 1h
           labels:
@@ -62,22 +63,8 @@ spec:
           annotations:
             summary: "Promptfoo {{ $labels.category }} pass rate below 0.85"
             description: |
-              Last nightly Promptfoo run: pass rate for category
+              Last manual Promptfoo run: pass rate for category
               {{ $labels.category }} = {{ $value | humanizePercentage }}.
-              Investigate model swap / Semantic Router config changes since
+              Investigate model, engine, or ai-gateway config changes since
               the previous run.
-            dashboard: "https://grafana.${private_domain_name}/d/llm-routing"
-
-        - alert: PromptfooStale
-          # Last successful run >36h ago — CronJob is broken.
-          expr: time() - max(promptfoo_run_timestamp_seconds) > 36 * 3600
-          for: 1h
-          labels:
-            severity: warning
-            component: ai
-            kind: pipeline
-          annotations:
-            summary: "No Promptfoo eval push in the last 36h"
-            description: |
-              CronJob `promptfoo` in namespace `promptfoo` has not pushed
-              metrics for over 36h. Expected cadence: nightly at 02:00 Europe/Paris.
+            dashboard: "https://grafana.${private_domain_name}/d/ai-overview"

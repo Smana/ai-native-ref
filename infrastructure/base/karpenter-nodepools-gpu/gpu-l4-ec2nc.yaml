@@ -4,12 +4,12 @@ metadata:
   name: gpu-l4
 spec:
   # Karpenter v1 alias does not support the Bottlerocket NVIDIA variant;
-  # SSM parameter is the supported selector. Pinned to EKS 1.35 (see
+  # SSM parameter is the supported selector. Follows the cluster version (see
   # opentofu/aws/eks/init/variables.tf default). amiFamily is required when
   # not using alias.
   amiFamily: Bottlerocket
   amiSelectorTerms:
-    - ssmParameter: /aws/service/bottlerocket/aws-k8s-1.35-nvidia/x86_64/latest/image_id
+    - ssmParameter: /aws/service/bottlerocket/aws-k8s-1.37-nvidia/x86_64/latest/image_id
   role: Karpenter-${cluster_name}
   # Container data uses RAID0 NVMe instance store on g6 GPU nodes — fast
   # ephemeral storage with no extra EBS cost. Trades cold-start (no warmup)

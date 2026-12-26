@@ -48,10 +48,6 @@ spec:
     - name: serving-gateway
     # The preload Job's write identity must exist before its Job runs.
     - name: llm-platform-security-wi
-    # NOT copied from aws-0: aws-0 also depends on `infrastructure` there for
-    # KEDA (the base infrastructure umbrella ships it). gcp-0's own
-    # `infrastructure` Kustomization (infrastructure/gcp-0) does not include
-    # KEDA -- see this directory's README, "Known gap: KEDA autoscaling".
   # Targets InferenceService, not aws-0's `kind: App` -- that check gates
   # OpenWebUI's readiness (apps/base/openwebui/app.yaml is the only `App`
   # claim aws-0's apps/llm applies), and this directory has no App-kind

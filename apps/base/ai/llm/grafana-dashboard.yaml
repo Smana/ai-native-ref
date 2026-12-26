@@ -81,7 +81,7 @@ spec:
             { "expr": "count(count by (model_name) (vllm:num_requests_running))", "refId": "A" }
           ],
           "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "center", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"] } },
-          "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] } } }
+          "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }, { "color": "green", "value": 1 }] } } }
         },
         {
           "id": 3,
@@ -123,10 +123,45 @@ spec:
           "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 0.7 }, { "color": "red", "value": 0.9 }] } } }
         },
         {
+          "id": 6,
+          "type": "stat",
+          "title": "Time spent starting (last hour)",
+          "description": "Seconds during which a pod was wanted but not ready: one cold start, if there was one.",
+          "datasource": { "type": "prometheus", "uid": "$${datasource}" },
+          "gridPos": { "h": 4, "w": 8, "x": 0, "y": 5 },
+          "targets": [
+            { "refId": "A", "legendFormat": "{{deployment}}", "expr": "sum_over_time(((kube_deployment_spec_replicas{namespace=\"llm\",deployment=~\"xplane-.*\"} - on (deployment) group_left () kube_deployment_status_replicas_available{namespace=\"llm\",deployment=~\"xplane-.*\"}) > bool 0)[1h:30s]) * 30" }
+          ],
+          "fieldConfig": { "defaults": { "unit": "s" } }
+        },
+        {
+          "id": 7,
+          "type": "stat",
+          "title": "GPU hours (14 days)",
+          "datasource": { "type": "prometheus", "uid": "$${datasource}" },
+          "gridPos": { "h": 4, "w": 8, "x": 8, "y": 5 },
+          "targets": [
+            { "refId": "A", "expr": "(sum_over_time(sum(kube_node_status_allocatable{resource=\"nvidia_com_gpu\"})[14d:5m]) / 12) or vector(0)" }
+          ],
+          "fieldConfig": { "defaults": { "unit": "h", "decimals": 1 } }
+        },
+        {
+          "id": 8,
+          "type": "stat",
+          "title": "GPU cost (14 days, estimate)",
+          "description": "GPU hours at the AWS L4 (g6.xlarge) on-demand price in eu-west-3 ($1.02/h): an AWS upper bound (spot was about nine times cheaper in December 2026; GCP L4 pricing differs).",
+          "datasource": { "type": "prometheus", "uid": "$${datasource}" },
+          "gridPos": { "h": 4, "w": 8, "x": 16, "y": 5 },
+          "targets": [
+            { "refId": "A", "expr": "(sum_over_time(sum(kube_node_status_allocatable{resource=\"nvidia_com_gpu\"})[14d:5m]) / 12 * 1.02) or vector(0)" }
+          ],
+          "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 2 } }
+        },
+        {
           "id": 10,
           "type": "row",
           "title": "Scale & queue",
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
           "collapsed": false,
           "panels": []
         },
@@ -136,7 +171,7 @@ spec:
           "title": "vLLM replicas per model",
           "description": "Replicas of each xplane-* InferenceService Deployment. KEDA scale-from-zero pods toggle between 0 and N here.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
           "targets": [
             { "expr": "kube_deployment_spec_replicas{namespace=\"llm\",deployment=~\"xplane-.*\"}", "legendFormat": "{{deployment}} (desired)", "refId": "A" },
             { "expr": "kube_deployment_status_replicas_available{namespace=\"llm\",deployment=~\"xplane-.*\"}", "legendFormat": "{{deployment}} (ready)", "refId": "B" }
@@ -150,7 +185,7 @@ spec:
           "title": "Queue depth (waiting requests)",
           "description": "Requests queued at vLLM (waiting for an engine slot). Sustained > 0 means saturation; consider scaling maxReplicas.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
           "targets": [
             { "expr": "vllm:num_requests_waiting{model_name=~\"$${model}\"}", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -161,7 +196,7 @@ spec:
           "id": 20,
           "type": "row",
           "title": "Throughput",
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 18 },
           "collapsed": false,
           "panels": []
         },
@@ -170,7 +205,7 @@ spec:
           "type": "timeseries",
           "title": "Prompt tokens/s by model",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 15 },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 19 },
           "targets": [
             { "expr": "sum by (model_name) (rate(vllm:prompt_tokens_total{model_name=~\"$${model}\"}[1m]))", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -181,9 +216,9 @@ spec:
           "id": 22,
           "type": "timeseries",
           "title": "Generation tokens/s by model",
-          "description": "Output throughput. L4 typically delivers ~20-25 tok/s for an 8B fp16 model.",
+          "description": "Output throughput.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 19 },
           "targets": [
             { "expr": "sum by (model_name) (rate(vllm:generation_tokens_total{model_name=~\"$${model}\"}[1m]))", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -194,7 +229,7 @@ spec:
           "id": 30,
           "type": "row",
           "title": "Latency",
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 23 },
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 27 },
           "collapsed": false,
           "panels": []
         },
@@ -202,9 +237,9 @@ spec:
           "id": 31,
           "type": "timeseries",
           "title": "TTFT p95 (Time-To-First-Token)",
-          "description": "p95 latency from request acceptance to first generated token. Cold-start spikes indicate KEDA wake-up.",
+          "description": "p95 latency from request acceptance to first generated token. Cold starts fail fast with HTTP 503 while KEDA wakes the model rather than producing a TTFT spike.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 24 },
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 28 },
           "targets": [
             { "expr": "histogram_quantile(0.95, sum by (model_name, le) (rate(vllm:time_to_first_token_seconds_bucket{model_name=~\"$${model}\"}[5m])))", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -217,7 +252,7 @@ spec:
           "title": "E2E latency p95",
           "description": "p95 end-to-end latency from request to last token.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 24 },
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 28 },
           "targets": [
             { "expr": "histogram_quantile(0.95, sum by (model_name, le) (rate(vllm:e2e_request_latency_seconds_bucket{model_name=~\"$${model}\"}[5m])))", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -230,7 +265,7 @@ spec:
           "title": "Per-output-token decode p95",
           "description": "p95 time per output token after the first. Inverse of generation throughput.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 24 },
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 28 },
           "targets": [
             { "expr": "histogram_quantile(0.95, sum by (model_name, le) (rate(vllm:inter_token_latency_seconds_bucket{model_name=~\"$${model}\"}[5m])))", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -241,7 +276,7 @@ spec:
           "id": 40,
           "type": "row",
           "title": "Capacity & cache",
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 32 },
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 36 },
           "collapsed": false,
           "panels": []
         },
@@ -251,7 +286,7 @@ spec:
           "title": "GPU KV-cache usage per model",
           "description": "Fraction of the GPU KV-cache occupied. > 90% sustained = need to enlarge --gpu-memory-utilization or scale out.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 33 },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 37 },
           "targets": [
             { "expr": "vllm:kv_cache_usage_perc{model_name=~\"$${model}\"}", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -264,7 +299,7 @@ spec:
           "title": "Prefix-cache hit rate",
           "description": "Fraction of prefix-cache queries hitting cache. High value = repeat-prompt traffic patterns (e.g. system prompts).",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 33 },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 37 },
           "targets": [
             { "expr": "sum by (model_name) (rate(vllm:prefix_cache_hits_total{model_name=~\"$${model}\"}[5m])) / clamp_min(sum by (model_name) (rate(vllm:prefix_cache_queries_total{model_name=~\"$${model}\"}[5m])), 1)", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -275,7 +310,7 @@ spec:
           "id": 50,
           "type": "row",
           "title": "AI Gateway & routing",
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 41 },
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 45 },
           "collapsed": false,
           "panels": []
         },
@@ -285,7 +320,7 @@ spec:
           "title": "AI Gateway request rate by response code",
           "description": "Requests reaching ai-gateway, by status. 503 is a stopped model being woken, 401 a bad key, 429 a client over its limit.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 42 },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 46 },
           "targets": [
             { "expr": "sum by (status) (rate(agentgateway_requests_total{namespace=\"ai-gateway\"}[5m]))", "legendFormat": "{{status}}", "refId": "A" }
           ],
@@ -298,7 +333,7 @@ spec:
           "title": "Generation tokens delivered (cumulative, per model)",
           "description": "Total output tokens served by each model since pod start. Useful to compare workload share across the fleet.",
           "datasource": { "type": "prometheus", "uid": "$${datasource}" },
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 42 },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 46 },
           "targets": [
             { "expr": "sum by (model_name) (vllm:generation_tokens_total{model_name=~\"$${model}\"})", "legendFormat": "{{model_name}}", "refId": "A" }
           ],
@@ -309,7 +344,7 @@ spec:
           "id": 60,
           "type": "row",
           "title": "Logs",
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 50 },
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 54 },
           "collapsed": false,
           "panels": []
         },
@@ -319,7 +354,7 @@ spec:
           "title": "vLLM error logs",
           "description": "Errors and warnings from any xplane-* vLLM container (last hour).",
           "datasource": { "type": "victoriametrics-logs-datasource", "uid": "$${logs_datasource}" },
-          "gridPos": { "h": 12, "w": 24, "x": 0, "y": 51 },
+          "gridPos": { "h": 12, "w": 24, "x": 0, "y": 55 },
           "targets": [
             { "expr": "{kubernetes.pod_namespace=\"llm\", kubernetes.container_name=\"vllm\"} | _msg:~\"(?i)(error|warn|abort|exception|traceback|crash)\" | drop_field _time", "refId": "A" }
           ],

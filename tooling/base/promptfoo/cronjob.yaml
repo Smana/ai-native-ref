@@ -23,6 +23,9 @@ metadata:
     # never logged.
     checkov.io/skip1: CKV_K8S_35=Promptfoo openai provider requires OPENAI_API_KEY in env; mounting as file would need an entrypoint wrapper and break readOnlyRootFilesystem assumptions
 spec:
+  # Manual only (started by hand after a model or engine change): a nightly run would start a GPU
+  # every night. Wake the model first (scripts/ops/wake-model.sh) before creating a Job from this CronJob.
+  suspend: true
   schedule: "0 2 * * *"
   timeZone: "Europe/Paris"
   concurrencyPolicy: Forbid
@@ -66,6 +69,10 @@ spec:
 
                   cd /work
                   cp /suite/promptfooconfig.yaml ./promptfooconfig.yaml
+                  { echo "Which node lost its disk? Answer with its name only."; i=0
+                    while [ $${i} -lt 1400 ]; do i=$((i + 1))
+                      [ $${i} = 640 ] && echo "line $${i} kernel: node-7f3a: disk nvme1n1 removed" || echo "line $${i} kubelet: node-$((i % 90 + 100)): probe succeeded"
+                    done; } > /work/long-input.txt
 
                   START=$(date +%s)
                   promptfoo eval --no-progress-bar --max-concurrency 4 --output /work/results.json || true

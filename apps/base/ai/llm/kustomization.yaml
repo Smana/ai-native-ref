@@ -2,6 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
+  # Default InferenceService claim (Gemma 4 26B A4B NVFP4), shared by aws-0 and gcp-0.
+  - gemma-4-26b.yaml
   # Grafana folder + dashboard — fleet stats, replicas, throughput,
   # latency, KV cache, AI Gateway response codes, vLLM error logs.
   # GrafanaFolder is namespace-scoped: must live in the same namespace

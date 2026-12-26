@@ -1,0 +1,30 @@
+---
+# The platform's default model. Stopped until the first request; see scripts/ops/wake-model.sh.
+apiVersion: cloud.ogenki.io/v1alpha1
+kind: InferenceService
+metadata:
+  name: xplane-gemma-4-26b
+  namespace: llm
+spec:
+  model:
+    # models/gemma-4-26b-a4b.yaml, published by .github/workflows/model-weights.yaml
+    image: ${model_registry}/gemma-4-26b-a4b@sha256:4cdf1f4620d586885213ca88c911799716af1e18055674f25a602b9164f695be
+    contextWindow: 65536
+    maxNumSeqs: 4
+    toolCallParser: gemma4
+    reasoningParser: gemma4
+  engineArgs:
+    - --language-model-only
+    - --chat-template=/vllm-workspace/examples/tool_chat_template_gemma4.jinja
+    - '--default-chat-template-kwargs={"enable_thinking": true}'
+  gateway:
+    enabled: true
+  # The composition's defaults do not fit a 16 GiB node. The weights are mapped files, so their
+  # pages are reclaimable and do not need this much memory at once.
+  resources:
+    requests:
+      cpu: "2"
+      memory: 10Gi
+    limits:
+      cpu: "4"
+      memory: 13Gi

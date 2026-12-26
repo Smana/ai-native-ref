@@ -3,10 +3,10 @@ title: Cloud Storage FUSE for LLM model weights on GCP
 linkTitle: 0021 · GCS FUSE for weights
 weight: 210
 description: gcp-0 mounts model weights from a GCS bucket via the managed Cloud Storage FUSE CSI driver rather than hydrating a Hyperdisk ML volume, trading cold-start speed for a footprint that costs nothing between teardowns.
-lastVerified: 2026-08-26
+lastVerified: 2026-12-26
 ---
 
-**Status**: Accepted
+**Status**: Superseded — replaced by signed OCI model weights images mounted read-only (see `docs/superpowers/specs/2026-12-25-model-weights-images-design.md`).
 **Date**: 2026-08-26
 **Deciders**: Platform Team
 **Related Design**: GPU and the LLM platform on GCP (workstream 14), in the repository at

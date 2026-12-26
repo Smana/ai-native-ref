@@ -3,10 +3,10 @@ title: Use Amazon S3 Files for LLM Model Weights Storage
 linkTitle: 0004 · S3 Files for weights
 weight: 40
 description: LLM model weights are mounted from an Amazon S3 Files POSIX file system instead of an init-container sync into emptyDir, dropping per-replica copies and the platform-wide extra disk.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-26
 ---
 
-**Status**: Accepted
+**Status**: Superseded — replaced by signed OCI model weights images mounted read-only (see `docs/superpowers/specs/2026-12-25-model-weights-images-design.md`).
 **Scope**: AWS only. The reasoning below repeatedly calls the platform "AWS-only by design",
 which was true when this was written and is not any more.
 [ADR-0021](0021-gcs-fuse-for-model-weights-on-gcp.md) answers the same question for GCP and

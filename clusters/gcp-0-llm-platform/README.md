@@ -1,6 +1,6 @@
 # LLM Platform — opt-in Flux umbrella (GCP)
 
-The 3 child Flux Kustomizations in this directory are aggregated by the umbrella at
+The 2 child Flux Kustomizations in this directory are aggregated by the umbrella at
 `../gcp-0/llm-platform.yaml`. This directory is a **sibling** of `clusters/gcp-0/` — not a
 sub-path — so that `flux-system` (which recursively syncs `clusters/gcp-0/`) does not
 auto-discover the children and bypass the umbrella's `spec.suspend: true` gate. The umbrella
@@ -17,9 +17,8 @@ The gateway layer — `envoy-gateway`, `envoy-ai-gateway`, `vllm-semantic-router
 
 | Child Kustomization | Path | Resources |
 |---|---|---|
-| `llm-platform-apps` | `apps/gcp-0/llm` | 4 InferenceService claims + the GCS bucket + static PV/PVC (ADR-0021) |
-| `llm-platform-security-wi` | `security/gcp-0/llm-models-preload` | `xplane-llm-models-preload` `GCPWorkloadIdentity` — write access to the bucket for the preload Job only |
-| `llm-platform-promptfoo` | `tooling/base/promptfoo` | Nightly Promptfoo eval CronJob — gated under the LLM umbrella so it doesn't fire when SR is suspended |
+| `llm-platform-apps` | `apps/gcp-0/llm` | Shared dashboards/alerts + InferenceService claims |
+| `llm-platform-promptfoo` | `tooling/base/promptfoo` | Promptfoo eval CronJob — gated under the LLM umbrella so it doesn't fire when SR is suspended |
 
 ## Two absences, not oversights
 
@@ -101,12 +100,12 @@ After resume, watch the children come up:
 flux get kustomizations -n flux-system | grep llm-platform
 ```
 
-Unlike `aws-0`, there is no separate OpenTofu opt-in stack to release first — the weights bucket
-and its preload identity are Crossplane claims applied by this same umbrella
-(`llm-platform-apps`, `llm-platform-security-wi`), not a Terraform-managed filesystem. This
+Unlike `aws-0`, there is no separate OpenTofu opt-in stack to release first — this
 umbrella, with `ai-gateway` before it, is the whole opt-in surface. Enabling it provisions real
 GPU spot capacity (`g2` + `nvidia-l4`, see `infrastructure/gcp-0/computeclass/gpu-l4.yaml`) the
-moment an InferenceService claim schedules a pod — this is not free.
+moment an InferenceService claim schedules a pod — this is not free. The retired GCS FUSE bucket,
+static PV/PVC, and preload Workload Identity manifests were removed in favor of OCI model-weights
+images (see `models/README.md`).
 
 ## Disable (preserve cluster state)
 
@@ -122,13 +121,13 @@ GPU nodes, etc. all stay until explicitly removed.
 ```bash
 flux suspend kustomization llm-platform -n flux-system
 flux delete kustomization \
-  llm-platform-apps llm-platform-security-wi llm-platform-promptfoo \
+  llm-platform-apps llm-platform-promptfoo \
   -n flux-system --silent
 ```
 
 This leaves the gateway layer running: the `ai-gateway` umbrella and its children are separate.
 
-**Data preserved** (orphan policy on the Crossplane `Bucket` MR — see `apps/gcp-0/llm/gcs-bucket.yaml`,
+**Data preserved** (orphan policy on the retired Crossplane `Bucket` MR,
 same reasoning as `security/gcp-0/openbao-snapshot/gcs-bucket.yaml`): the
-`<project_id>-ogenki-llm-models` bucket holding the HuggingFace model weights. To remove it
+`<project_id>-ogenki-llm-models` bucket holding the previous model weights. To remove it
 intentionally, use the `gcloud` CLI.

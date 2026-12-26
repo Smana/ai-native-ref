@@ -1,10 +1,9 @@
 ---
-# LLM apps: 4 InferenceService claims (qwen-coder, qwen-coder-fim, qwen3-8b,
-# llamaguard3-1b), the GCS bucket + static PV/PVC (ADR-0021), and the
-# platform-level Grafana dashboards/alerts -- apps/gcp-0/llm, mirroring
-# aws-0's apps/llm -> apps/aws-0/llm -> apps/base/ai/llm chain. No OpenWebUI
-# here, unlike aws-0's apps/llm (which also pulls in apps/base/openwebui) --
-# wire it the same way aws-0 does if gcp-0 ever needs a chat frontend.
+# LLM apps: platform-level Grafana dashboards/alerts and any InferenceService
+# claims in apps/gcp-0/llm (mirroring aws-0's apps/llm -> apps/aws-0/llm ->
+# apps/base/ai/llm chain). No OpenWebUI here, unlike aws-0's apps/llm (which
+# also pulls in apps/base/openwebui) -- wire it the same way aws-0 does if
+# gcp-0 ever needs a chat frontend.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -18,10 +17,7 @@ spec:
       sharding.fluxcd.io/key: apps
   prune: true
   interval: 1m0s
-  # Preload Jobs download multi-GB checkpoints from HuggingFace on first
-  # deploy (10-30 min). Default Flux Kustomization timeout (5 min) would
-  # abort the apply mid-Job and create partial-preload retry cycles.
-  timeout: 30m0s
+  timeout: 5m0s
   path: ./apps/gcp-0/llm
   sourceRef:
     kind: OCIRepository
@@ -38,16 +34,11 @@ spec:
     #
     # InferenceService XR claims need the composition registered first (its
     # `_defaultIngress` allows the AI Gateway data plane -> vLLM; without it,
-    # traffic is silently dropped by the default-deny CNP). This also
-    # installs the GCPWorkloadIdentity CRD that llm-platform-security-wi
-    # needs, but that Kustomization depends on crossplane-configuration
-    # directly rather than relying on this edge to imply it.
+    # traffic is silently dropped by the default-deny CNP).
     - name: crossplane-configuration
-    # AIGatewayRoute claims need the Gateway to exist before they can bind
-    # their parentRef.
+    # Gateway routes need the Gateway to exist before they can bind their
+    # parentRef.
     - name: serving-gateway
-    # The preload Job's write identity must exist before its Job runs.
-    - name: llm-platform-security-wi
   # Targets InferenceService, not aws-0's `kind: App` -- that check gates
   # OpenWebUI's readiness (apps/base/openwebui/app.yaml is the only `App`
   # claim aws-0's apps/llm applies), and this directory has no App-kind

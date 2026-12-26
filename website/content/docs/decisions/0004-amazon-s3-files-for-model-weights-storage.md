@@ -71,7 +71,7 @@ The original spec chose **S3 bucket + init-container `aws s3 sync` + local `empt
 - **InferenceService composition** consumes `option("params").ctx["apiextensions.crossplane.io/environment"].llm.fsId` and renders a `PersistentVolumeClaim` against an S3 Files-backed `StorageClass`.
   **Update (2026-08-30):** shipped differently. A v2 namespaced XR cannot render a cluster-scoped
   `PersistentVolume`, so the mount is a single hand-provisioned PV+PVC pair
-  (`apps/aws-0/llm/models-pvc.yaml`) shared by every InferenceService claim via a per-claim
+  (the retired apps/aws-0/llm/models-pvc.yaml) shared by every InferenceService claim via a per-claim
   `subPath`, with `spec.csi.volumeHandle` copied in by hand from the OpenTofu stack's output after
   each `tofu apply` (see the TODO in that file to close the loop via Secrets Manager + External
   Secrets instead).
@@ -115,7 +115,7 @@ The original spec chose **S3 bucket + init-container `aws s3 sync` + local `empt
 1. **OpenTofu stack** `opentofu/aws/llm-platform/` — `aws_s3files_file_system.models` over the existing bucket; `aws_s3files_access_point.shared` (one shared by default); IAM roles `llm-models-fs-service` (assumed by the S3 Files service itself) and `llm-models-fs-csi-driver` (assumed by the EFS CSI driver via EKS Pod Identity). Outputs: `filesystem_id`, `filesystem_arn`, `access_point_id`, `access_point_arn`, `csi_driver_role_arn`, `volume_handle`.
 2. **EnvironmentConfig refresh** `infrastructure/base/crossplane/configuration-aws/environmentconfig.yaml` — fold the OpenTofu outputs alongside `clusterName` / `region`.
    **Update (2026-08-30):** not done. `environmentconfig.yaml` carries no `llm`/`fsId`/filesystem
-   keys; the shipped mechanism is the hand-copied `volumeHandle` in `apps/aws-0/llm/models-pvc.yaml`
+   keys; the shipped mechanism was the hand-copied `volumeHandle` in the retired apps/aws-0/llm/models-pvc.yaml
    described above, with a standing TODO to replace the manual step.
 3. **CSI driver install** — once AWS publishes the K8s integration (TBD: extension of `efs-csi-driver` or a dedicated `s3files-csi-driver`); HelmRelease under `infrastructure/base/`, dependency-ordered after `crossplane-providers`.
 4. **InferenceService composition update** — `weightsBucket` → `weightsFileSystem`; drop init-container; drop `models` `emptyDir`; render PVC referencing the new `StorageClass`.

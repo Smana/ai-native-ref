@@ -10,7 +10,7 @@ metadata:
 spec:
   image:
     repository: ghcr.io/open-webui/open-webui
-    tag: "v0.11.3"
+    tag: "v0.14.3@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076"
     pullPolicy: IfNotPresent
 
   # Single replica — SQLite data dir on emptyDir; sessions reset on restart.
@@ -96,20 +96,23 @@ spec:
     - name: DEFAULT_MODELS
       value: "xplane-qwen3-8b"
 
-    # Local signup is left ENABLED on purpose. The Zitadel OIDC SSO
-    # below is the primary login path; the local user/password form
-    # remains as a break-glass admin entry if Zitadel is down. The
-    # admin row created via the signup form persists on the
-    # openwebui-data PVC across pod restarts.
+    # Settings come from this file only. Otherwise the values saved in the database at first start
+    # win, and the old "every new user is an admin" would survive this change.
+    - name: ENABLE_PERSISTENT_CONFIG
+      value: "false"
+    - name: ENABLE_PASSWORD_AUTH  # pragma: allowlist secret
+      value: "false"
+    - name: ENABLE_LOGIN_FORM
+      value: "false"
     - name: ENABLE_SIGNUP
-      value: "true"
+      value: "false"
 
     # First user (whether local signup or first OIDC login) becomes
     # admin. Subsequent users default to `pending` and need an admin
     # to promote them from the OpenWebUI settings panel. Tighten via
     # Zitadel role/group claim mapping later if needed.
     - name: DEFAULT_USER_ROLE
-      value: "admin"
+      value: "pending"
     - name: ENV
       value: "prod"
 

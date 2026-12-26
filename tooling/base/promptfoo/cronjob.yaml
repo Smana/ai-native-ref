@@ -23,6 +23,9 @@ metadata:
     # never logged.
     checkov.io/skip1: CKV_K8S_35=Promptfoo openai provider requires OPENAI_API_KEY in env; mounting as file would need an entrypoint wrapper and break readOnlyRootFilesystem assumptions
 spec:
+  # Manual only (started by hand after a model or engine change): a nightly run would start a GPU
+  # every night. Wake the model first (scripts/ops/wake-model.sh) before creating a Job from this CronJob.
+  suspend: true
   schedule: "0 2 * * *"
   timeZone: "Europe/Paris"
   concurrencyPolicy: Forbid

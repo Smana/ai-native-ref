@@ -19,7 +19,8 @@ spec:
     - deviceName: /dev/xvda
       ebs:
         volumeType: gp3
-        volumeSize: 4Gi
+        # Bottlerocket aws-k8s-1.37-nvidia OS root snapshot requires >= 6Gi.
+        volumeSize: 8Gi
         encrypted: true
         deleteOnTermination: true
   subnetSelectorTerms:

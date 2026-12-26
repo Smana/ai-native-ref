@@ -29,8 +29,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: factory-slack-app
-          # maku v0.67.0-rc.1 by digest, with the factory's and the broker's pins.
-          image: ghcr.io/smana/maku-slack:v0.67.0-rc.1@sha256:43ef3f60e14e5006f70376ed4704a67d2e3fa36fadd4112c10e6bd1a366cbf8c
+          # maku v0.67.0-rc.2 by digest, with the factory's and the broker's pins.
+          image: ghcr.io/smana/maku-slack:v0.67.0-rc.2@sha256:fe5508ae23e79117f499832d731a268f39f7b8ae337802f64505e1710195a382
           args: ["--config", "/etc/factory-slack-app/config/config.yaml"]
           ports:
             - {name: events, containerPort: 8080}

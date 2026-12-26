@@ -1,0 +1,30 @@
+name: gemma-4-26b-a4b
+source:
+  repository: RedHatAI/gemma-4-26B-A4B-it-NVFP4
+  revision: 3915921bd348e2f4007df67d52eda3fc942f4bc9  # pragma: allowlist secret
+  license: apache-2.0
+files:
+- path: chat_template.jinja
+  size: 18683
+  sha256: ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4  # pragma: allowlist secret
+- path: config.json
+  size: 19708
+  sha256: 6b9f7fb34b97dd8bbc7a771982c366a46584d6fb97fa6caf91d845af4a1da377  # pragma: allowlist secret
+- path: generation_config.json
+  size: 203
+  sha256: 5439541d3bf0ba9ade7c1122dc14703f85f32a520150351b344b14f48c574cc2  # pragma: allowlist secret
+- path: model.safetensors
+  size: 16423500596
+  sha256: 62fd36b05775b9462b7914af3f911998d372d8d5a200a34b9c5ae88666dce56f  # pragma: allowlist secret
+- path: model.safetensors.index.json
+  size: 4548031
+  sha256: aac8ec3524df266ae9128b5e4f92df3054e81891b16cd4a9981309faca2f69ff  # pragma: allowlist secret
+- path: processor_config.json
+  size: 1689
+  sha256: 32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c  # pragma: allowlist secret
+- path: tokenizer.json
+  size: 32169626
+  sha256: cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f  # pragma: allowlist secret
+- path: tokenizer_config.json
+  size: 3082
+  sha256: 9f4fec4b1dc6ecddf8f4a92e9caea5971c0e67d81309f3f9066a2bee8c362633  # pragma: allowlist secret

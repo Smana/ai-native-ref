@@ -12,8 +12,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 # maku-linux-amd64 of the release, from its maku.sha256 asset.
-MAKU_PIN="v0.66.0"
-MAKU_SHA256="9dce7fa0b50c5441d5633c764b684f9741f995bff988712b85c06c3688607769"  # pragma: allowlist secret
+MAKU_PIN="v0.67.0-rc.1"
+MAKU_SHA256="3893d7c3934b97fa76b6bca1fdd693dfe0c2ee70ed3eeaa78cbd55b3084be070"  # pragma: allowlist secret
 
 python3 -c 'import yaml' 2>/dev/null || { echo "FAIL: PyYAML is not installed" >&2; exit 1; }
 values="tooling/base/agent-factory/helm-values-configmap.yaml"

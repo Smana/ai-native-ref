@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.66.0 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.67.0-rc.1 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the factory kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -267,8 +267,8 @@ spec:
                     description: |-
                       FinalSpend is CD23: a terminal task requeues once at its last run's end plus the settle
                       window plus a margin, prices its runs again, and posts one fact whose dollars it will not
-                      change — the facts key stops bucketing dollars for it. Off by default: it is a new claim
-                      about money, and a room that read it needs the release that writes it.
+                      change — the facts key stops bucketing dollars for it. On unless the file says false (#279):
+                      without it a status keeps the cost of the run's last read, short of its final calls.
                     type: boolean
                 type: object
               gitops:

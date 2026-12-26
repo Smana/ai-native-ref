@@ -1,5 +1,5 @@
 # Vendored from Smana/maku (ruling P16): the release asset since the merge wave.
-# Source: the crd-rooms.yaml asset of maku v0.66.0, the maku-broker pin.
+# Source: the crd-rooms.yaml asset of maku v0.67.0-rc.1, the maku-broker pin.
 # Refresh with every maku pin: gh release download <tag> --repo Smana/maku --pattern crd-rooms.yaml,
 # then restore the labels and annotations below. They hand the CRD to Helm's agent-factory-crds
 # release (tooling/base/agent-factory/crds), which renders the same CRD, so Flux sets them before
@@ -233,6 +233,10 @@ spec:
                   labelledBy:
                     maxLength: 64
                     type: string
+                  mergedByHand:
+                    description: 'MergedByHand: a person merged the PR, not Maku and
+                      not another App (#942).'
+                    type: boolean
                   phase:
                     maxLength: 32
                     type: string

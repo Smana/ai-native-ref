@@ -3,10 +3,10 @@ title: Use vLLM Production Stack over KServe + llm-d for v1 LLM Platform
 linkTitle: 0003 · vLLM over KServe
 weight: 30
 description: The self-hosted LLM platform uses the vLLM Production Stack router with LMCache instead of KServe + llm-d, to avoid a second Envoy layer and stay on the existing Crossplane/KCL composition pattern.
-lastVerified: 2026-08-30
+lastVerified: 2026-12-26
 ---
 
-**Status**: Accepted
+**Status**: Superseded — plain vLLM Deployments under our own slim `InferenceService` API, re-assessed in December 2026 (see `docs/superpowers/specs/2026-12-25-self-hosted-serving-overview.md` and `crossplane-configuration` `v0.10.0`).
 **Date**: 2026-04-30
 **Deciders**: Smana (Platform Owner)
 **Related Spec**: Self-Hosted LLM Platform with Cascade Routing

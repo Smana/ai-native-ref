@@ -3,11 +3,11 @@ title: Token budgets on Envoy Gateway's global rate limit, costed from response 
 linkTitle: 0050 · Token budgets
 weight: 500
 description: Per-run, per-fleet, per-human and per-client daily token budgets are Envoy Gateway global rate-limit rules, charged after each response with the token count Agent Router writes into metadata, and stored in a Valkey KVStore. Agent Router's QuotaPolicy, a custom ext_proc and LiteLLM budgets were rejected.
-lastVerified: 2026-10-07
+lastVerified: 2026-12-26
 ---
 
-**Status**: Partly superseded by [ADR-0053](https://maku.build/docs/decisions/0053-agent-router-on-agentgateway/)
-**Partly superseded**: Option 1 (Envoy Gateway's global rate limit), for the agent router only. The budget model stands; `ai-gateway`'s budgets stay on Envoy Gateway.
+**Status**: Partly superseded by [ADR-0053](https://maku.build/docs/decisions/0053-agent-router-on-agentgateway/) and [ADR-0066]({{< relref "/docs/decisions/0066-one-gateway-technology-for-serving-and-agents.md" >}})
+**Partly superseded**: Option 1 (Envoy Gateway's global rate limit) no longer applies to the agent router ([ADR-0053](https://maku.build/docs/decisions/0053-agent-router-on-agentgateway/)) or to `ai-gateway` ([ADR-0066]({{< relref "/docs/decisions/0066-one-gateway-technology-for-serving-and-agents.md" >}})). `ai-gateway` now has hourly limits in its own proxy ([ADR-0066]({{< relref "/docs/decisions/0066-one-gateway-technology-for-serving-and-agents.md" >}})), paired with a daily cost alert; Maku's `agent-gateway` still uses the rate-limit server.
 **Date**: 2026-09-25
 **Deciders**: Smana (Platform Owner)
 **Related Spec**: [SP4 — LLM complexity routing](https://github.com/Smana/ai-native-ref/blob/main/docs/superpowers/specs/2026-09-23-llm-complexity-routing-design.md)
@@ -108,6 +108,8 @@ header is only stripped from client requests.
 
 2026-10-16: B1–B2 run on agentgateway (ADR-0053): `infrastructure/base/agent-gateway/policy-budgets.yaml`,
 `ratelimit.yaml` and `kvstore.yaml`. B3–B5 stay on `ai-gateway`.
+
+December 2026: `ai-gateway` moved to agentgateway ([ADR-0066]({{< relref "/docs/decisions/0066-one-gateway-technology-for-serving-and-agents.md" >}})) with local hourly token limits per client in `infrastructure/base/ai-gateway/policy.yaml` and a daily cost alert in `infrastructure/base/ai-gateway/vmrule.yaml`. Maku's `agent-gateway` continues to use the global rate-limit server and Valkey.
 
 ---
 

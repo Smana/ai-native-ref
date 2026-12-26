@@ -22,6 +22,8 @@ data:
           # (at temperature: 0, the edit case oscillates until max_tokens with content: null).
           temperature: 0.2
           max_tokens: 4096
+          # Evaluate message.content, not reasoning_content (Promptfoo defaults showThinking: true).
+          showThinking: false
 
     tests:
       - description: "one tool call, with the right argument"

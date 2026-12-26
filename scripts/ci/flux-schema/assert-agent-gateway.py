@@ -240,14 +240,11 @@ class Profile(NamedTuple):
     required: bool = False
 
 
-# Keyed by Gateway (namespace, name). Phase H removes the PoC with its entry.
+# Keyed by Gateway (namespace, name).
 PROFILES = {
     ("agent-gateway", "agent-router"): Profile(
         listeners={"public": 8080, "internal": 8081},
         routes_ns="agent-system", aud_prefix="agent-router", sub_ns="agents", required=True),
-    ("agw-poc", "agent-router-agw"): Profile(
-        listeners={"public": 8080, "internal": 8081},
-        routes_ns="agw-poc", aud_prefix="agw-poc", sub_ns="agw-poc-clients", roles=("implementer", "reviewer")),
 }
 
 

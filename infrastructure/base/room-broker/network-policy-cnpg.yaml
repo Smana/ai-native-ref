@@ -49,9 +49,8 @@ spec:
         - ports:
             - port: "9187"
               protocol: TCP
-    # Kubelet's probes of the instance manager on :8000, from the node. PLAUSIBLE: every
-    # repo CNP on a probed pod allows the host explicitly (keda, envoy-gateway, the Barman
-    # plugin); Step 6 checks the flow live (review I5).
+    # Kubelet's probes of the instance manager on :8000, from the node. Every repo CNP
+    # on a probed pod allows the host explicitly (keda, agentgateway, the Barman plugin).
     - fromEntities:
         - host
       toPorts:

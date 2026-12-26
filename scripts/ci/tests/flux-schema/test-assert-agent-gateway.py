@@ -29,7 +29,6 @@ gen_spec.loader.exec_module(gen)
 
 FAILURES = []
 REAL = ("agent-gateway", "agent-router")
-POC = ("agw-poc", "agent-router-agw")
 B6 = 'jwt.aud.exists(a, a.endsWith(".internal")) ? "anthropic" : "none"'
 ZAI_PAGE = {"source": "https://docs.z.ai/guides/overview/pricing", "checkedAt": "2026-10-16"}
 CLAUDE_PAGE = {"source": "https://platform.claude.com/docs/en/about-claude/pricing", "checkedAt": "2026-10-16"}
@@ -258,8 +257,6 @@ def params(o):
 print("compliant bundles")
 got = gate.run(compliant(REAL))
 check("compliant agent-gateway/agent-router passes", got == [], f"got {got}")
-got = gate.run(compliant(REAL) + compliant(POC))
-check("the PoC beside the real Gateway passes", got == [], f"got {got}")
 got = gate.run(compliant() + [obj("Gateway", "ai-gateway", "ai-gateway", {"gatewayClassName": "agentgateway"},
                                   api="gateway.networking.k8s.io/v1")])
 check("the human gateway is assert-ai-gateway.py's to judge", got == [], f"got {got}")
@@ -270,9 +267,6 @@ expect("no Gateway fails", lambda o: o.remove(find(o, "Gateway", "agent-router")
 expect("a dropped listener fails", lambda o: spec_at(o, "Gateway", "agent-router", "listeners").pop(), "AG1")
 expect("routes from All fails", lambda o: spec_at(o, "Gateway", "agent-router", "listeners")[0]
        ["allowedRoutes"].update({"namespaces": {"from": "All"}}), "AG1")
-got = gate.run(compliant(POC))
-check("the PoC without the real Gateway fails AG1",
-      any(v.startswith("AG1: required Gateway agent-gateway/agent-router") for v in got), f"got {got}")
 expect("an unknown agentgateway Gateway fails", lambda o: o.append(
     obj("Gateway", "elsewhere", "shadow", {"gatewayClassName": "agentgateway", "listeners": []},
         api="gateway.networking.k8s.io/v1")), "AG1")
@@ -519,16 +513,18 @@ expect("a policy's catch-all alias fails", lambda o: o.append(obj("AgentgatewayP
     "backend": {"ai": {"modelAliases": {"*": "claude-opus-5-5"}}}})), "AG12", "names live on the backend")
 expect("provider groups fail", lambda o: anthropic_spec(o)["ai"].update(
     {"groups": [{"providers": [{"anthropic": {}}, {"anthropic": {}}]}]}), "AG12", "one provider")
-poc = [o if o["kind"] != "AgentgatewayBackend" or o["metadata"]["name"] != "anthropic" else
-       {**o, "spec": {"ai": {"provider": {"anthropic": {"model": "claude-opus-5-5"}}},
-                      "policies": {"auth": o["spec"]["policies"]["auth"]}}} for o in compliant(POC)]
-got = gate.check_model_pinning(poc)
+unrouted = [obj("AgentgatewayBackend", "other", "anthropic", {
+    "ai": {"provider": {"anthropic": {"model": "claude-opus-5-5"}}},
+    "policies": {"auth": {"secretRef": {"name": "anthropic-api-key", "key": "apiKey"}}}})]
+got = gate.check_model_pinning(unrouted)
 check("a fixed model passes on a backend the agent router does not route to",
       not any("anthropic" in v for v in got), f"got {got}")
-got = gate.check_model_pinning([o for o in poc if not (o["kind"] == "AgentgatewayBackend"
-                                                       and o["metadata"]["name"] == "zai")] +
-                               [{**find(poc, "AgentgatewayBackend", "zai"),
-                                 "spec": {**zai(poc), "policies": {"ai": {"modelAliases": {"x": "glm-5.3"}}}}}])
+unrouted_zai = [obj("AgentgatewayBackend", "other", "zai", {
+    "ai": {"provider": {"custom": {"providerOverride": "zai", "formats": [
+        {"type": "Completions", "path": "/api/paas/v4/chat/completions"}]},
+        "host": "api.z.ai", "port": 443}},
+    "policies": {"ai": {"modelAliases": {"x": "glm-5.3"}}}})]
+got = gate.check_model_pinning(unrouted_zai)
 check("off the agent router, aliases without a catch-all still fail", any("catch-all" in v for v in got),
       f"got {got}")
 
@@ -649,11 +645,6 @@ edit_config(lambda c: c["budgets"].update({"humanDailyUSD": 8.50, "perPerson": {
 check("the USD person keys pass", gate.run(got) == [], f"got {gate.run(got)}")
 expect("a local limit below an all-cache-read Opus run fails (34M)",
        lambda o: local(o)[0].update({"tokens": 30000000}), "AG8", "34000000")
-poc = compliant(REAL) + compliant(POC)
-next(o for o in poc if o["kind"] == "AgentgatewayPolicy" and o["metadata"]["namespace"] == POC[0]
-     and o["metadata"]["name"] == "token-budgets")["spec"]["traffic"]["rateLimit"]["local"][0]["tokens"] = 200000
-got = [v for v in gate.run(poc) if "local limit" in v]
-check("the PoC's test-sized local limit passes (it serves no run)", got == [], f"got {got}")
 expect("a tier's name reaching a cheaper cache rate without the local limit fails",
        lambda o: zai(o)["policies"]["ai"]["modelAliases"].update({"agent-default": "glm-5.3-flash"}),
        "AG8", "local limit")

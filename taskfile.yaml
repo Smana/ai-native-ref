@@ -76,7 +76,7 @@ tasks:
     cmds: ["./scripts/ops/k8s/agent-run.sh {{.CLI_ARGS}}"]
 
   agentgateway:live-check:
-    desc: "Run the agentgateway live checks L1-L8 on the current context: the PoC (five tiny GLM calls), or --gateway real"
+    desc: "Run the agentgateway live checks L1-L8 against agent-gateway/agent-router on the current context"
     cmds: ["./scripts/ops/k8s/agentgateway-poc-live-check.sh {{.CLI_ARGS}}"]
 
   factory:walkthrough:

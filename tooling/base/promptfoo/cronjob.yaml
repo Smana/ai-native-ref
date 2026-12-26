@@ -69,6 +69,10 @@ spec:
 
                   cd /work
                   cp /suite/promptfooconfig.yaml ./promptfooconfig.yaml
+                  { echo "Which node lost its disk? Answer with its name only."; i=0
+                    while [ $${i} -lt 1400 ]; do i=$((i + 1))
+                      [ $${i} = 640 ] && echo "line $${i} kernel: node-7f3a: disk nvme1n1 removed" || echo "line $${i} kubelet: node-$((i % 90 + 100)): probe succeeded"
+                    done; } > /work/long-input.txt
 
                   START=$(date +%s)
                   promptfoo eval --no-progress-bar --max-concurrency 4 --output /work/results.json || true

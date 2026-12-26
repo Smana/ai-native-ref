@@ -91,10 +91,9 @@ spec:
           key: OPENAI_API_KEY
     - name: WEBUI_NAME
       value: "Cloud Native Ref LLM"
-    # Default model selection on first chat — pick the always-warm
-    # general-purpose chat model.
+    # Default model selection on first chat — the platform's default model.
     - name: DEFAULT_MODELS
-      value: "xplane-qwen3-8b"
+      value: "xplane-gemma-4-26b"
 
     # Settings come from this file only. Otherwise the values saved in the database at first start
     # win, and the old "every new user is an admin" would survive this change.

@@ -1,6 +1,6 @@
 # The fifth repository, Smana/image-gallery (public, default branch main): a Go service with a
 # Postgres database and an HTML/CSS/JS frontend. It is the factory's application repository: real
-# code, database-backed tests and a UI, where developer-style tasks are tried. Its fence names gcp-0.
+# code, database-backed tests and a UI, where developer-style tasks are tried. Its fence names aws-0.
 apiVersion: maku.ogenki.io/v1alpha1
 kind: Repository
 metadata:
@@ -24,11 +24,15 @@ spec:
     checkReruns: 0
     # No separate secret-scan job: the CI gate is what escalates a red head.
     leakScanCheck: "CI Validation Complete"
+    contractCheck: "Test contract 🧪"  # required on a task with a contract; report-only otherwise
   # A Go module: its runs and checks fetch modules from proxy.golang.org.
   checks: {egress: [golang]}
   # Its integration tests need Postgres, and the sandbox has no Docker: the runs get a loopback
   # postgres sidecar (DATABASE_URL postgres://maku@127.0.0.1:5432/maku), empty at each run's start.
   runtime:
     services: [postgres]
-  # No binding: the chart's catalog policies (docs-links, docs) are evaluated in shadow, so every
-  # merge stays a maintainer's.
+  # Beside the chart's catalog policies (docs-links, docs), all in shadow: every merge stays a
+  # maintainer's. A dependency update is not bound here: go.sum fits no diff shape.
+  mergePolicies:
+    - name: tested-fix
+      mode: shadow

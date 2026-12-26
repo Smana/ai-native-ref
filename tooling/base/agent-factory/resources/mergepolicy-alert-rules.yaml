@@ -11,6 +11,11 @@ metadata:
   namespace: agent-system
 spec:
   # A change to an alert rule is small and its blast radius is not (WR6): every task touching this
-  # class's paths runs the scoper first, whatever its workflow.
-  requires: [plan]
+  # class's paths runs the scoper first, whatever its workflow. Then the tester: a rule test
+  # (observability/tests/ on the host) says when the alert must fire, and the fix may not touch it.
+  # Without it nothing tells a repaired alert from a silenced one (`for: 5m` made `for: 24h`): both
+  # are one line, green, and quiet, and RunLore reads both as resolved.
+  requires: [plan, tests]
+  maxPatchFiles: 3
+  maxModifiedLines: 60
   monitor: {verification: {within: 2h}, followUpWindow: 2h}

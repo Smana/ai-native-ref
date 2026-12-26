@@ -53,7 +53,7 @@ spec:
       - "Check the shell scripts 💻"
       - "Check the documentation links 🔗"
     contractCheck: "Test contract 🧪"  # required on a task with a contract (TF8, row 2b); report-only otherwise
-    maxPerDay: 1  # one unattended merge a day across live classes; shadow decisions are not counted
+    maxPerDay: 3  # unattended merges a day across live classes: deps-patch's 2 and a link; shadow decisions are not counted
     fixRuns: 2
     # Re-runs of a cancelled required check per task (agent-platform #86); 0 hands it to a
     # human. Above 0 the merger App needs actions: write.

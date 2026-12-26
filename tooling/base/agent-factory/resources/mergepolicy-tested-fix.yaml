@@ -1,0 +1,23 @@
+# A class definition (Maku reusable merge policies, B1), bound by repository-image-gallery.yaml.
+# A bug fix in application code whose meaning a test states: a maintainer approves the plan, a tester
+# writes the failing test, and another agent writes the fix without touching it. "Test contract 🧪"
+# proves the test red on main and green on the change, so its signal is contract:ok, not a green CI.
+# Not checked: behaviour the plan did not name. Hence the small size, and evidence at its default:
+# 20 agreed decisions before it can go live.
+apiVersion: maku.ogenki.io/v1alpha1
+kind: MergePolicy
+metadata:
+  name: tested-fix
+  namespace: agent-system
+spec:
+  description: A bug fix that a test written beforehand describes.
+  # The contract's files count like any other changed file, so its directory is allowed too. That is
+  # also why there is no modifyOnly: a contract usually adds a file.
+  allowedFiles: ['^internal/.+\.go$', '^tests/contract/.+_test\.go$']
+  # What the database holds, and what the process reads at start: a revert does not undo either.
+  protectedFiles: ['^internal/platform/database/', '^internal/config/']
+  requires: [plan, tests, review]
+  maxPatchFiles: 5
+  maxModifiedLines: 150
+  maxPerDay: 1
+  monitor: {followUpWindow: 168h}

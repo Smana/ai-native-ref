@@ -164,6 +164,11 @@ data:
           access:
             links: broker
             ttl: 5m
+          # The broker's own calls (forge_read, Maku v0.67.0: a run's failed CI job logs), checked by the
+          # apiserver through TokenReview as the broker checks a run's: no JWKS fetch.
+          systemIssuerMode: tokenreview
+          systemPrincipals:
+            system:serviceaccount:agent-system:room-broker: system:broker
           # Sponsored principals (factory interfaces part 2), none declared (D4): a gcp-0 session declares
           # the Slack App in gcp-0's copy (runbook 18). It needs meter.prices, and projectIDFile beside it;
           # the chart mounts both files from sponsoredSecret (agent-factory-sponsored, optional). The name

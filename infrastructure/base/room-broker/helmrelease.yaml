@@ -247,6 +247,11 @@ spec:
                 podSelector:
                   matchLabels:
                     app.kubernetes.io/name: runlore
+      # forge_read (Maku v0.67.0): the broker's projected token for the factory, which config.yaml's
+      # roomTools.forgeReadTokenFile names and the factory's api.systemPrincipals maps to system:broker.
+      hardening:
+        forgeRead:
+          audience: agent-factory
       # The planner's model call (v4 step 4, ANR follow-up 3): model-gateway's clients listener, with a
       # projected token per client (audience maku-gateway.client.planner, 3600 s, re-read at each call),
       # mounted at /var/run/secrets/maku/model-gateway. config.yaml's human.intake.plan names that URL and

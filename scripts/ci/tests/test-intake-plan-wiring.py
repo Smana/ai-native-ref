@@ -14,8 +14,6 @@ silent when it does not:
   name the URL and token file the chart would derive. A copy still on a static key 401s every plan.
 - Both CNP halves. The broker's egress names the gateway's pods on 8082; the gateway's chart policy
   admits the broker on 8082 (test-assert-agent-gateway's fixture holds that half).
-- Nothing left of the Envoy AI gateway's planner path: no key ExternalSecret on either side, no
-  `ai-gateway-planner-key` credential, no room-broker source in the data plane's ingress.
 
 This reads the source tree, not the rendered bundle: all the facts are legible before a render, and
 the gate stays runnable without the host profile.
@@ -108,21 +106,6 @@ auth = [i for i, r in enumerate(egress)
         if any(f.get("matchName") == "auth.${public_domain_name}" for f in r.get("toFQDNs") or [])]
 check(len(auth) == 1 and to_gw and egress.index(to_gw[0]) > auth[0],
       "the planner's egress rule must follow the ZITADEL one (gcp-0 pins that index)")
-
-# --- nothing of the Envoy AI gateway's planner path is left -------------------------------------
-for path in ("infrastructure/base/room-broker/externalsecret-planner.yaml",
-             "infrastructure/base/envoy-ai-gateway/externalsecret-planner-key.yaml"):
-    check(not (ROOT / path).exists(), f"{path}: the static planner key is gone")
-for path, resource in (("infrastructure/base/room-broker/kustomization.yaml", "externalsecret-planner.yaml"),
-                       ("infrastructure/base/envoy-ai-gateway/kustomization.yaml", "externalsecret-planner-key.yaml")):
-    check(resource not in (load(path).get("resources") or []), f"{path} no longer lists {resource}")
-pol = load("infrastructure/base/envoy-ai-gateway/security-policy.yaml")
-check("ai-gateway-planner-key" not in [c["name"] for c in pol["spec"]["apiKeyAuth"]["credentialRefs"]],
-      "the AI gateway's API-key policy no longer carries the planner's key")
-dp = load("infrastructure/base/envoy-gateway/network-policy.yaml", name="envoy-data-plane")
-check(not [e for r in dp["spec"]["ingress"] for e in r.get("fromEndpoints") or []
-           if e.get("matchLabels", {}).get("app.kubernetes.io/name") == "room-broker"],
-      "the AI gateway's data plane no longer admits the broker")
 
 for problem in problems:
     print(f"  FAIL {problem}")

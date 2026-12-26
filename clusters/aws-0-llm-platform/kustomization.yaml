@@ -8,5 +8,4 @@ resources:
   - infrastructure-runtimeclass-nvidia.yaml
   - infrastructure-gpu-nodepools.yaml
   - apps-llm.yaml
-  - security-llm-epi.yaml
   - tooling-promptfoo.yaml

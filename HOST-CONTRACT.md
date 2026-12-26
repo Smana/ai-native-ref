@@ -9,7 +9,7 @@ with a version bump of the pin and a note in both.
 
 | Version | Changes |
 |---|---|
-| 11 | **Contract version 11** (ai-gateway on agentgateway and signed model weights, 2026-12-25). H1 Umbrellas adds `agentgateway-system` (shared umbrella readiness; `ai-gateway` and `agent-platform` depend on it, and `agent-platform` no longer depends on `ai-gateway`). H3 adds `model_registry` on both clouds. H4: `platform-tailscale-general` admits namespace `ai-gateway`. H5: namespace `ai-gateway` (`restricted`); OpenBao JWT role and policy `ai-gateway-keys` writing `platform/ai-gateway/clients/` only (while `openbao-platform` stays read-only and serves those keys to `apps` and `promptfoo`); Crossplane `agentgateway.dev` RBAC (`agentgatewaymodels`, `agentgatewaybackends` and their `/status`); Kyverno (`EPI/xplane-kyverno` on AWS) and GKE nodes (`roles/artifactregistry.reader` on GCP) read the `xplane-models` registry; AI boundary admits `agentgateway-system`, `ai-gateway`, and `llm-policies`. |
+| 11 | **Contract version 11** (ai-gateway on agentgateway and signed model weights, 2026-12-25). H1 Umbrellas adds `agentgateway-system` (shared umbrella readiness; `ai-gateway` and `agent-platform` depend on it, and `agent-platform` no longer depends on `ai-gateway`). H3 adds `model_registry` on both clouds and drops `llm_hf_token_secret`. H4: `platform-tailscale-general` admits namespace `ai-gateway`. H5: adds namespace `ai-gateway` (`restricted`) and drops `llm-gateway`, `envoy-ai-gateway-system` and `envoy-gateway-system`; OpenBao JWT role and policy `ai-gateway-keys` writing `platform/ai-gateway/clients/` only (while `openbao-platform` stays read-only and serves those keys to `apps` and `promptfoo`); Crossplane `agentgateway.dev` RBAC (`agentgatewaymodels`, `agentgatewaybackends` and their `/status`); Kyverno (`EPI/xplane-kyverno` on AWS) and GKE nodes (`roles/artifactregistry.reader` on GCP) read the `xplane-models` registry; AI boundary admits `agentgateway-system`, `ai-gateway`, and `llm-policies`. H7 drops the S3 Files filesystem and model weights buckets. |
 | 10 | **Contract version 10** (Gemini on Vertex AI from aws-0, 2026-11-26). H3 adds `gcp_project_id` and `gcp_vertex_wif_audience` (aws); H5 Workload identity: GCP trusts the AWS role of `EPI xplane-model-gateway` (`xplane-model-gateway-iam-role`) with the same prediction-only role, through Workload Identity Federation. |
 | 9 | **Contract version 9** (Gemini on Vertex AI, 2026-11-26). H3 adds `gcp_vertex_predict_role`; H5 Workload identity names the prediction-only Vertex AI role a `GCPWorkloadIdentity` claim may request on gcp-0. |
 | 8 | **Contract version 8** (the Slack App on aws-0, 2026-11-07). H4 Gateways: the `factory-slack` listener for `agent-system` is on both clouds' `platform-public`, no longer gcp-0's alone. |
@@ -23,7 +23,7 @@ with a version bump of the pin and a note in both.
 
 | Item | Contract |
 |---|---|
-| Namespace | Every Flux `Kustomization` lives in `flux-system`; most sources and every HelmRelease live in their consumer's namespace (`agent-system`, `llm`, `envoy-*-system`, …); a few sources stay in `flux-system` |
+| Namespace | Every Flux `Kustomization` lives in `flux-system`; most sources and every HelmRelease live in their consumer's namespace (`agent-system`, `llm`, `agentgateway-system`, `ai-gateway`, …); a few sources stay in `flux-system` |
 | Shared sources | `HelmRepository/oauth2-proxy` (namespace `tooling`) |
 | Source | `cloud-native-ref` defines one `OCIRepository` `ai-native-ref` in `flux-system` (`flux/sources/ocirepo-ai-native-ref.yaml`), `suspend: true` by default, pinned by digest with a tag for Renovate, verified with cosign against `ai-native-ref`'s release workflow (`release.yaml@refs/tags/v*`) and same-repository PR pre-releases (`ci.yaml@refs/pull/<N>/merge`). A cluster whose umbrellas are live un-suspends it with a `spec.patches` entry on its `flux-sources` Kustomization (aws-0, gcp-0) |
 | Umbrellas | `agentgateway-system`, `ai-gateway`, `llm-platform`, `agent-platform`: `suspend: true` by default, `sourceRef` the `ai-native-ref` source, `path: ./clusters/<cluster>-<umbrella>`. `agentgateway-system` is the shared umbrella ready for Release B (the AI boundary permits it and `llm-policies`); `ai-gateway` and `agent-platform` depend on `agentgateway-system` (and `agent-platform` no longer depends on `ai-gateway`) |
@@ -56,7 +56,7 @@ Children use `postBuild.substituteFrom` the ConfigMap `<eks|gke>-<cluster>-vars`
 |---|---|
 | `cluster_name` | OpenBao JWT auth paths (`jwt/${cluster_name}`), Karpenter's node role |
 | `environment` | Karpenter subnet and security-group discovery |
-| `project_id` (gcp) | The model bucket and its volume, maku-broker backups, the Vertex AI project the model gateway calls |
+| `project_id` (gcp) | maku-broker backups, the Vertex AI project the model gateway calls |
 | `gcp_vertex_predict_role` (gcp) | The prediction-only Vertex AI role, for the model gateway's `GCPWorkloadIdentity` claim |
 | `gcp_project_id`, `gcp_vertex_wif_audience` (aws) | The Vertex AI project the model gateway calls on aws-0, and the `audience` of its `external_account` credential |
 | `private_domain_name`, `public_domain_name` | Hostnames on the tailnet and public Gateways |
@@ -64,7 +64,6 @@ Children use `postBuild.substituteFrom` the ConfigMap `<eks|gke>-<cluster>-vars`
 | `oidc_issuer_url`, `oidc_issuer_host`, `oidc_jwks_uri`, `oidc_jwks_host` | The cluster's ServiceAccount issuer, for run tokens at the gateway and the broker |
 | `region` | Cloud region in backends and buckets |
 | `storage_class` | Persistent volumes |
-| `llm_hf_token_secret` | The model-download secret name |
 | `model_registry` | Registry prefix of signed model weights images, for claims and the `llm` admission policy |
 
 Grafana dashboard variables (`${datasource}`, `${model}`) are not Flux substitutions.
@@ -81,7 +80,7 @@ Grafana dashboard variables (`${datasource}`, `${model}`) are not Flux substitut
 
 | Item | Contract |
 |---|---|
-| Namespaces | The host creates `agents`, `agent-system`, `agent-gateway`, `ai-gateway` (`restricted`), `llm`, `llm-gateway`, `envoy-ai-gateway-system`, `envoy-gateway-system` and `merge-gate`, with their PSA labels (`agents` is `restricted`) |
+| Namespaces | The host creates `agents`, `agent-system`, `agent-gateway`, `ai-gateway` (`restricted`), `llm` and `merge-gate`, with their PSA labels (`agents` and `ai-gateway` are `restricted`) |
 | OpenBao | Mounts `agents` and `merge-gate` (both clouds), with the policies in `opentofu/<cloud>/openbao/management` and the JWT auth roles at `jwt/${cluster_name}` from `opentofu/<cloud>/{eks,gke}/configure/openbao.tf` that the `agents-secrets` and `merge-gate-secrets` stores log in with; plus the `ai-gateway-keys` policy and JWT role (ServiceAccount `ai-gateway/ai-gateway-keys`), the only writer role, scoped to `platform/data/ai-gateway/clients/*` and `platform/metadata/ai-gateway/clients/*` (`external-secrets` stays read-only and serves those keys to `apps` and `promptfoo`) |
 | Stores | `ai-native-ref` creates its own namespaced stores (`agents-secrets`, `merge-gate-secrets`); it reads the cluster-wide `openbao-platform` store only where it does today, and the CA from `openbao-ca` |
 | ZITADEL | The rooms and `maku` OIDC clients, the `factory-slack-app` machine user (client credentials, no project role; its client id, secret and project id at `agents/factory-slack-principal`), the `runlore` machine user (client credentials, no project role; its full key at `platform/runlore/factory-principal`, its client id and project id at `agents/runlore-principal`), and the link-only GitHub IdP, provisioned by the host's scripts |
@@ -99,8 +98,7 @@ Grafana dashboard variables (`${datasource}`, `${model}`) are not Flux substitut
 
 ### H7 · Data and storage
 
-CNPG through `SQLInstance`, Valkey through `KVStore`, and on AWS the S3 Files filesystem for model
-weights from `opentofu/aws/llm-platform`, mounted through the EFS CSI driver.
+CNPG through `SQLInstance`, and Valkey through `KVStore`.
 
 ### H8 · Observability
 

@@ -2,23 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  # Storage + IAM (Phase 4). The bucket and PV are cloud-specific (AWS S3 +
-  # EFS) and live in the per-cloud overlay (apps/aws-0/llm) instead of here.
-  - preload-serviceaccount.yaml
-  - hf-token-externalsecret.yaml
-  # Model fleet (4 InferenceService claims; Phi-4-mini dropped in
-  # the foundation-showcase trim — Qwen3-8B covers the small-general
-  # role).
-  - qwen3-8b.yaml
-  - qwen-coder.yaml
-  - qwen-coder-fim.yaml
-  - llamaguard3-1b.yaml
-  # AI Gateway routes — AIGatewayRoute (header-match on x-ai-eg-model)
-  # dispatches each model directly to its per-claim AIServiceBackend →
-  # vLLM Service (SPEC-001 direct routing; no interceptor in the data
-  # path). LoRA adapter names route to the same xplane-qwen-coder
-  # backend; vLLM dispatches the adapter weights internally.
-  - ai-gateway-routes/
+  # Default InferenceService claim (Gemma 4 26B A4B NVFP4), shared by aws-0 and gcp-0.
+  - gemma-4-26b.yaml
   # Grafana folder + dashboard — fleet stats, replicas, throughput,
   # latency, KV cache, AI Gateway response codes, vLLM error logs.
   # GrafanaFolder is namespace-scoped: must live in the same namespace
@@ -33,6 +18,6 @@ resources:
   # Per SPEC-001, autoscaling is driven by LEADING indicators in the
   # composition's ScaledObject; these page when the autoscaler missed.
   - vmrule-llm-slo.yaml
-  # Platform-level ai-fleet alerts (fleet abort rate, semantic-router down).
+  # Platform-level ai-fleet alerts (fleet abort rate, GPU on-demand, Promptfoo regression).
   # Gated here with the LLM platform so they don't fire on LLM-free clusters.
   - vmrule-ai-fleet.yaml

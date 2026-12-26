@@ -91,7 +91,7 @@ An Amazon S3 Files filesystem — POSIX semantics over S3 — is mounted RWX at
 `subPath`.
 
 One operational must-know: the PV is provisioned out-of-band, with a
-hand-copied `volumeHandle` in `apps/aws-0/llm/models-pvc.yaml` that every
+hand-copied `volumeHandle` in the retired `models-pvc.yaml` manifest that every
 `tofu apply` of `opentofu/aws/llm-platform/` regenerates. After a rebuild,
 fetch it with `tofu -chdir=opentofu/aws/llm-platform output -raw volume_handle`,
 update that file, and delete the existing PV+PVC so Flux recreates them

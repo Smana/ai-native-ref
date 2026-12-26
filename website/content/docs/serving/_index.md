@@ -57,7 +57,7 @@ TM_LLM_PLATFORM_ENABLED=true terramate -C opentofu/aws/llm-platform script run d
 flux resume kustomization llm-platform -n flux-system
 ```
 
-The umbrella aggregates **5** child Flux Kustomizations under
+The umbrella aggregates **4** child Flux Kustomizations under
 `clusters/aws-0-llm-platform/`:
 
 | Child | Renders | Path |
@@ -65,7 +65,6 @@ The umbrella aggregates **5** child Flux Kustomizations under
 | `runtimeclass-nvidia` | `RuntimeClass nvidia` | `infrastructure/base/runtimeclass-nvidia` |
 | `llm-platform-gpu-nodepools` | Karpenter `gpu-l4` NodePool + EC2NodeClass | `infrastructure/base/karpenter-nodepools-gpu` |
 | `llm-platform-apps` | The `InferenceService` claims + OpenWebUI | `apps/llm` |
-| `llm-platform-security-epi` | The preload Job's EKS Pod Identity | `security/base/epis-llm` |
 | `llm-platform-promptfoo` | Nightly agent-eval CronJob | `tooling/base/promptfoo` |
 
 The gateway layer these children attach to (Envoy Gateway, the Envoy AI Gateway, the Semantic
@@ -117,11 +116,9 @@ watch list before a resume.
 
 - **`xplane-llamaguard3-1b` holds a GPU and serves no automatic traffic** —
   it runs at `min=1` but appears in no Semantic Router decision rule.
-- **Gateway routing is half-migrated** — only `xplane-qwen-coder` is
-  composition-owned; the other three claims still route through the
-  hand-written `apps/base/ai/llm/ai-gateway-routes/route.yaml`, so adding a
-  model means adding its route by hand unless the claim opts in
-  (`spec.gateway.enabled: true`).
+- **Gateway routing is composition-owned** — claims opt in via
+  `spec.gateway.enabled: true` (the legacy hand-written route file has been
+  removed).
 - **The Gateway API Inference Extension's endpoint picker is implemented but
   enabled on zero claims.** It is mutually exclusive with LoRA canaries, and
   the only gateway-enabled claim uses a canary.

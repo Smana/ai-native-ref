@@ -1,7 +1,7 @@
 # Gap G3: the generated proxy has no pod seccomp profile, no liveness probe, no
 # limits and a LoadBalancer Service. These fields are strategic-merge overlays on
 # what the controller renders (its container is already non-root, read-only,
-# capabilities dropped). Proven on the aws-0 PoC (agentgateway-poc/gateway.yaml).
+# capabilities dropped).
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayParameters
 metadata:

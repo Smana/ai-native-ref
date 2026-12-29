@@ -5,8 +5,8 @@ aliases:
 linkTitle: Status
 weight: 60
 description: "Active reference cluster, pinned Maku release, served repositories, deployed capabilities, known limitations, and roadmap."
-activeCluster: aws-0
-lastVerified: 2026-12-20
+activeCluster: gcp-0
+lastVerified: 2026-12-29
 ---
 
 This page tracks the **reference deployment** on [Cloud Native Reference](https://cnref.ogenki.io/):
@@ -21,7 +21,7 @@ For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]
 
 | Item | State |
 |---|---|
-| **Active cluster** | `aws-0`, pinned in `.github/maku.yaml`; `gcp-0` is warm standby ([switch the active cluster]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}})) |
+| **Active cluster** | `gcp-0`, pinned in `.github/maku.yaml`; `aws-0` is warm standby ([switch the active cluster]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}})) |
 | **Pinned Maku release** | Maku `{{< maku-version >}}` |
 | **Default sandbox runtime** | Agent Substrate (`gVisor` + `microvm`) with default-deny Cilium egress |
 | **Default harness** | OpenCode; OpenHands for tasks labelled `harness:openhands` and for Gemini aliases |

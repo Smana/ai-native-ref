@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.67.0-rc.2 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.67.0-rc.4 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the factory kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -810,6 +810,8 @@ spec:
                       maxLength: 8
                       type: string
                     checks:
+                      description: 'Checks runs the repository''s declared checks
+                        before a run says it is done: on unless false.'
                       type: boolean
                     description:
                       description: 'Description is the line the scoper''s brief shows:
@@ -870,6 +872,8 @@ spec:
                               (WR12). Not supported yet: true is refused at load.
                             type: boolean
                           checks:
+                            description: 'Checks runs the repository''s declared checks
+                              before the run says it is done: on unless false.'
                             type: boolean
                           gate:
                             description: GateDef configures an approval gate on a

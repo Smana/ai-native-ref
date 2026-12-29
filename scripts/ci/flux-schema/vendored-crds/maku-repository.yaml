@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.67.0-rc.2 config/crd/maku.ogenki.io_repositories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.67.0-rc.4 config/crd/maku.ogenki.io_repositories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the repository kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -39,6 +39,9 @@ spec:
       type: string
     - jsonPath: .status.conditions[?(@.type=="Connected")].status
       name: Connected
+      type: string
+    - jsonPath: .status.config.checks
+      name: Checks
       type: string
     - jsonPath: .metadata.creationTimestamp
       name: Age
@@ -975,6 +978,15 @@ spec:
                 description: Config holds the newest valid default-branch revisions
                   of factory-managed repository files (D6).
                 properties:
+                  checks:
+                    description: |-
+                      Checks reports whether .github/agent-checks.yaml is declared, absent, or invalid on the
+                      default branch. When invalid, LastValid still holds the fallback revision if one exists.
+                    enum:
+                    - declared
+                    - absent
+                    - invalid
+                    type: string
                   lastValid:
                     description: 'LastValid holds up to 64 entries: fence, steering/<class>.md,
                       upkeep/<name>.md, agent-checks.'

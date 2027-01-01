@@ -2,10 +2,10 @@
 # requires: python3 helm kustomize
 """The room broker's Room verbs are the ones its code calls: the web view's "new room" and a
 fork create a Room (agent-platform internal/humanapi rooms.go and fork.go), so without create
-both answer an unlogged 503. It never deletes one, so it gets no delete. Since Maku v0.39.0 the
-human API reads coordination parents live (Tasks, and the day ledgers' ConfigMaps) whenever
-coordination is not off: exactly get and list, never watch and never a write, as Maku's own
-chart grants them. Since R1 the RBAC is that chart's, read from its render as Flux applies it
+both answer an unlogged 503. It never deletes one, so it gets no delete. Since Maku v0.68.0
+multi-repository coordination is gone, so the broker holds no grants on Tasks or ConfigMaps; it
+reads Projects live (get, list, watch) to filter them per viewer and never writes one. Since R1
+the RBAC is that chart's, read from its render as Flux applies it
 (scripts/ci/room_broker_chart.py)."""
 import pathlib
 import sys
@@ -43,10 +43,17 @@ def verbs_on(group, resource):
 
 for group, resource in (("maku.ogenki.io", "tasks"), ("", "configmaps")):
     got = verbs_on(group, resource)
-    if got != {"get", "list"}:
-        print(f"the broker's verbs on {resource} are {sorted(got)}, want ['get', 'list'] (read-only)",
+    if got != set():
+        print(f"the broker's verbs on {resource} are {sorted(got)}, want [] (no grants)",
               file=sys.stderr)
         fails += 1
+
+projects_verbs = verbs_on("maku.ogenki.io", "projects")
+want_projects = {"get", "list", "watch"}
+if projects_verbs != want_projects:
+    print(f"the broker's verbs on projects are {sorted(projects_verbs)}, want {sorted(want_projects)} (read-only)",
+          file=sys.stderr)
+    fails += 1
 if fails:
     sys.exit(1)
 print("PASS")

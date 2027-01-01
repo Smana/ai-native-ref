@@ -1,4 +1,4 @@
-# VENDORED, NOT APPLIED. Maku v0.67.0 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
+# VENDORED, NOT APPLIED. Maku v0.68.0-rc.1 config/crd/maku.ogenki.io_factories.yaml, copied verbatim below.
 # It exists so `flux schema validate` knows the factory kind (maku.ogenki.io/v1alpha1) that
 # ai-native-ref commits; the CRD itself is installed with Maku, not from here.
 # Refresh it when Maku bumps and a field you need is missing.
@@ -395,8 +395,9 @@ spec:
                           type: integer
                       type: object
                     stallSteps:
-                      description: 'StallSteps ends a run with no commit by this many
-                        steps (L3): 1 to 500, default 80.'
+                      description: |-
+                        StallSteps ends a run with no commit by this many steps (L3): 1 to 500, default 80. default's row
+                        sets it for the workflows written as stages too.
                       format: int32
                       type: integer
                     tests:
@@ -798,7 +799,8 @@ spec:
                   description: |-
                     HarnessProfile is one workflow (WF1, WF7, WR11): either the readable list form (budget and
                     stages) or the legacy bundle (template, tier, checks and loop), plus description, step-up and
-                    per-role tuning. A Factory spells the map workflows.
+                    per-role tuning. An entry called quick, standard or careful with none of stages, template, tier,
+                    checks and loop starts from the shipped workflow of its name (WS1). A Factory spells the map workflows.
                   properties:
                     budget:
                       description: 'Budget is the tier under the name a person reads
@@ -857,6 +859,48 @@ spec:
                       description: |-
                         Models maps a non-implementer role to a model alias (CP10). Internal runs accept only the
                         tier-light, tier-standard and tier-frontier aliases; provider aliases are public only.
+                      maxProperties: 4
+                      type: object
+                    overrides:
+                      additionalProperties:
+                        description: |-
+                          StageOverride changes settings of one stage of a shipped workflow (WS1): a key left out keeps the stage's own.
+                          The implementer takes checks, search, stall, judge and maxRounds, the reviewer maxRounds and the scoper split.
+                        properties:
+                          checks:
+                            type: boolean
+                          judge:
+                            description: Judge is evidence, a model alias, or none
+                              for no judge.
+                            maxLength: 253
+                            type: string
+                          maxRounds:
+                            description: MaxRounds is 1 to 5 for the implementer,
+                              whose judge starts each round, and 0 to 5 for the reviewer.
+                            format: int32
+                            maximum: 5
+                            minimum: 0
+                            type: integer
+                          search:
+                            type: boolean
+                          split:
+                            description: SplitOverride changes how many parts the
+                              scoper may split a task into.
+                            properties:
+                              maxParts:
+                                description: 'MaxParts is the most parts a split may
+                                  hold: 2 to 5, or 1 to never split.'
+                                format: int32
+                                maximum: 5
+                                minimum: 1
+                                type: integer
+                            type: object
+                          stall:
+                            type: boolean
+                        type: object
+                      description: |-
+                        Overrides changes settings of a shipped workflow's stages, role by role, and keeps the rest (WS1). Only an
+                        entry that starts from a shipped workflow takes it: set stages in any other.
                       maxProperties: 4
                       type: object
                     stages:
@@ -929,7 +973,7 @@ spec:
                       description: |-
                         StepUp is the workflow a task runs once more under when a run fails in a way a deeper
                         workflow can help (WR4); empty goes to a maintainer. It is escalation's one-target form: set
-                        one of them.
+                        one of them. In an entry that starts from a shipped workflow, none removes its step-up.
                       maxLength: 253
                       type: string
                     template:
@@ -941,8 +985,9 @@ spec:
                   type: object
                 description: |-
                   Workflows are the factory's workflows (WF1, WF2, WR11): quick, standard, careful and none are
-                  shipped, and an entry here replaces the shipped one of its name whole. harnessProfiles, its
-                  old name, was removed (WF9, WF13).
+                  shipped. An entry for quick, standard or careful takes each key it leaves out from the shipped one
+                  (WS1), unless it writes stages, template, tier, loop or checks: it is then complete as written.
+                  harnessProfiles, its old name, was removed (WF9, WF13).
                 maxProperties: 16
                 type: object
             type: object

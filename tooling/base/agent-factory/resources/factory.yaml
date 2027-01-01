@@ -67,7 +67,7 @@ spec:
     careful:
       description: "Planned first, judged before review. For wide or unclear tasks."
       budget: frontier
-      models: {scoper: gemini-standard, reviewer: gemini-standard}
+      models: {reviewer: gemini-standard}
       effort: {scoper: low, reviewer: medium}
       stages:
         - {role: scoper, split: {maxParts: 4}, gate: {when: plan-first}}

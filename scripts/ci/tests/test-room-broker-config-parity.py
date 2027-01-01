@@ -2,9 +2,9 @@
 # requires: python3 kustomize helm
 """The room broker's config copies stay base's but for the session and Slack switches: gcp-0's copy
 differs in webhooks, human.mcp, human.slackLink, human.intake, human.slackDecide and human.roomActs alone, and aws-0's
-in the same keys plus human.slackStop, human.slackRetry, human.slackAnswer and coordination (plan mode
-only). No copy declares suspend, which this platform
-does not run (owner ruling Q10, R3). The broker's own RBAC (the maku chart's, as its postRenderer
+in the same keys plus human.slackStop, human.slackRetry and human.slackAnswer. No copy declares
+suspend (which this platform does not run, owner ruling Q10, R3) or coordination (retired in Maku
+v0.68.0). The broker's own RBAC (the maku chart's, as its postRenderer
 leaves it) reads and deletes runs, never patches or updates one."""
 import pathlib
 import sys
@@ -55,12 +55,9 @@ checks["gcp-0's human.mcp stays enabled"] = (gcp["human"]["mcp"].get("enabled") 
 aws_copy = ROOT / "infrastructure/aws-0/room-broker/config.yaml"
 if aws_copy.is_file():  # the Slack App (runbook 22), the planner and the session switches (runbooks 19, 25)
     aws = yaml.safe_load(aws_copy.read_text())
-    # Coordination (Maku #369-#371) is aws-0's alone and plan mode only: execute stays gated on repository
-    # class authority, and the broker refuses any mode but off without the planner, which base keeps off.
-    aws_coordination = aws.pop("coordination", None)
-    checks["aws-0's coordination is plan mode, nothing more"] = aws_coordination == {"mode": "plan"}
-    checks["base and gcp-0 declare no coordination"] = "coordination" not in config and "coordination" not in gcp
-    checks["aws-0's broker config is base's but for webhooks, human.mcp, human.slackLink, human.intake, human.slackDecide and coordination"] = (
+    checks["base, gcp-0 and aws-0 declare no coordination"] = all(
+        "coordination" not in c for c in (config, gcp, aws))
+    checks["aws-0's broker config is base's but for webhooks, human.mcp, human.slackLink, human.intake, human.slackDecide and human.roomActs"] = (
         "suspend" not in aws and minus_switches(aws) == minus_switches(config))
     checks["aws-0's human.mcp stays enabled"] = (aws["human"]["mcp"].get("enabled") is True)
     checks["aws-0: approval memory serves /settings/approval-memory"] = aws["human"].get("approvalMemory") is True

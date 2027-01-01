@@ -135,7 +135,7 @@ if chart:
                 chart_alerts |= {r["alert"] for r in g.get("rules", []) if "alert" in r}
     check(GROUPS <= groups, f"local chart groups miss {sorted(GROUPS - groups)}")
     check(REQUIRED_CHART_ALERTS <= chart_alerts, f"local chart alerts miss {sorted(REQUIRED_CHART_ALERTS - chart_alerts)}")
-    check(len(chart_alerts) == 61, f"local chart has {len(chart_alerts)} product alerts, want 61 after four datasource-dependent rules are omitted")
+    check(len(chart_alerts) == 63, f"local chart has {len(chart_alerts)} product alerts, want 63 after four datasource-dependent rules are omitted")
     check(not KEPT & chart_alerts, f"platform alerts duplicated by the chart: {sorted(KEPT & chart_alerts)}")
 
 if errors:

@@ -56,12 +56,12 @@ patches:
       - op: add
         path: /spec/values/runController/model/gateway/prices/gemini-light
         value: {input: "1.65", output: "8.25", cacheRead: "0.0825"}
-      # Opt-in Codex harness (Piece 6a Task 16), pinned by digest to maku v0.68.0-rc.3.
+      # Opt-in Codex harness (Piece 6a Task 16), pinned by digest to maku v0.68.0-rc.4.
       - op: add
         path: /spec/values/runController/images/codex
         value:
           repository: ghcr.io/smana/maku-codex
-          tag: "v0.68.0-rc.3@sha256:e1e5b7d0e4fe797f65ed753e9640d3a1b95863ef3a05a7f6e0a81c393dcee2e7"
+          tag: "v0.68.0-rc.4@sha256:2ce4e58489dd16f09b4bff275bee5886a845b83e1ba6d0bf6f16ee4f045fcc44"
       # tier-standard's OpenAI rates on aws-0 (gpt-5.3-codex, meter.prices row).
       - op: add
         path: /spec/values/runController/model/gateway/prices/tier-standard

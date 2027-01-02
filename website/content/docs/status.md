@@ -38,7 +38,7 @@ For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]
 | `Smana/runlore-kb` | GitHub only | `kb-gaps` (`pr`, weekly) |
 | `Smana/image-gallery` | `golang`; loopback Postgres sidecar | — |
 | `Smana/maku-agent-ready-demo` | `npm`, `node`, `maven`; `medium` runtime | — |
-| `Smana/maku` | `golang` | `ci-optimize` (`propose`, weekly), `tests-coverage-gaps` (`draft`, weekly), `vuln-triage` (`draft`, daily), `dead-code` (`draft`, weekly) |
+| `Smana/maku` | `golang` | `ci-optimize` (`propose`, weekly), `tests-coverage-gaps` (`draft`, weekly), `vuln-triage` (`draft`, daily), `dead-code` (`draft`, weekly), `doc-drift` (`propose`, weekly), `dup-unifier` (`propose`, weekly), `renovate-red` (`draft`, daily), `codegen-drift` (`draft`, weekly) |
 | `Smana/headlamp-crossplane-trace` | `npm`, `node`; `medium` runtime | Browser screenshots; `doc-drift` (`propose`, weekly) |
 
 ### Latest live validation {#latest-validation}

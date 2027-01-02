@@ -34,6 +34,23 @@ spec:
       cron: "45 4 * * 1"
       probeWorkflow: probe-deadcode.yaml
       maxCostUSD: 1.5
+    - name: doc-drift
+      mode: propose
+      cron: "0 5 * * 2"
+      maxCostUSD: 2
+    - name: dup-unifier
+      mode: propose
+      cron: "30 5 * * 3"
+      maxCostUSD: 2
+    - name: renovate-red
+      mode: draft
+      cron: "15 5 * * *"
+      maxCostUSD: 2
+    - name: codegen-drift
+      mode: draft
+      cron: "15 4 * * 1"
+      probeWorkflow: probe-codegen-drift.yaml
+      maxCostUSD: 1
   merge:
     requiredChecks: [check, analyze, harness-test]
     verifyChecks: [check, analyze, harness-test]

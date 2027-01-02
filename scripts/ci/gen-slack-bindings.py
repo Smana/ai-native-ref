@@ -10,9 +10,11 @@ This script owns one region of each consumer and preserves every other byte:
                            `approvals: true`, `intentActions: […]` and `notify: […]` appended in that
                            order when set (absent `notify` takes Maku's four default notifications)
   the sponsored values     api.sponsored[slack-app].repositories: the sorted union of the channels'
-  the broker's config      webhooks[slack-app].repositories: the same union; .events: the union of the
-                           channels' `notify` (or DEFAULT_NOTIFY), then ALWAYS_SUBSCRIBED (`room.merged`,
-                           `room.reverted`, which edit the end line in place), each once
+  the broker's config      webhooks[slack-app].repositories: ["*"] (all served factory repositories, so
+                           unbound repos still deliver webhooks such as room.team_comment for DM threads);
+                           .events: the union of the channels' `notify` (or DEFAULT_NOTIFY), then
+                           ALWAYS_SUBSCRIBED (`room.merged`, `room.reverted`, `room.team_comment`,
+                           `project.updated`), each once
 
 The sponsored values and the broker's config are per cloud: either cloud in CLOUDS may serve the App,
 so each gets the same rendering, and a channel's maxCostUSD is held to the lower principal's.
@@ -325,7 +327,7 @@ def render(declaration, served, ceiling, root=None):
     for path in SPONSORED:
         out[path] = _sponsored(root, path, repos)
     for path in BROKER:
-        out[path] = _broker(root, path, repos, events)
+        out[path] = _broker(root, path, events)
     return out
 
 
@@ -339,16 +341,17 @@ def _sponsored(root, path, repos):
     return new
 
 
-def _broker(root, path, repos, events):
+def _broker(root, path, events):
     text = (root / path).read_text()
-    new = _at(path, lambda: splice(splice(text, "repositories", [f"repositories: {_flow(repos)}"], parent="webhooks"),
+    wildcard = ["*"]
+    new = _at(path, lambda: splice(splice(text, "repositories", ['repositories: ["*"]'], parent="webhooks"),
                                    "events", [f"events: {_flow(events)}"], parent="webhooks"))
 
     def webhook(field):
         def put(doc, v):
             _entry(doc.get("webhooks"), f"{path} webhooks")[field] = v
         return put
-    _held(path, text, new, yaml.safe_load, [(webhook("repositories"), repos), (webhook("events"), events)])
+    _held(path, text, new, yaml.safe_load, [(webhook("repositories"), wildcard), (webhook("events"), events)])
     return new
 
 

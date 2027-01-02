@@ -4,7 +4,7 @@ linkTitle: Model and tool gateways
 weight: 5
 diataxis: explanation
 description: "How an agent run on this host reaches language models and read-only cluster tools: two agentgateway proxies, one token per run, providers split by data class, guardrails and budgets."
-lastVerified: 2026-12-18
+lastVerified: 2027-01-02
 ---
 
 Every call an agent run makes out of its sandbox goes through one of two
@@ -53,15 +53,16 @@ the code catches mistakes the author's model shares ([Maku ADR-0058]({{< maku "d
 |---|---|---|
 | Implementer, tester and other runs | The workflow's tier, `agent-default` unless a label pins another alias | Default |
 | Reviewer, in every workflow | `gemini-standard` | Medium |
-| Scoper, in the `careful` workflow | `gemini-standard` | Low |
+| Scoper, in the `careful` workflow | `agent-default` (`frontier` tier) | Low |
 | Security reviewer, in the `thorough` workflow | `gemini-standard` | Medium |
 
-On internal data, Gemini is out of reach, so these roles run on their tier's Claude model.
+On internal data, Gemini is out of reach, so Reviewer and Security reviewer run on their tier's Claude model.
 
-**A Gemini run uses the OpenHands harness.** OpenCode is the default harness, but it cannot yet call
-Vertex AI through the gateway, so the factory moves a run on a Gemini alias to OpenHands and says so
-in the room. The choice lives in `tooling/base/agent-factory/resources/factory.yaml`: `workflows`
-for the models, `defaults.harness` for the harness.
+**A Gemini run uses the OpenHands harness.** OpenCode is the default harness—keeping the scoper on
+`agent-default` keeps planning on OpenCode—and because OpenCode cannot yet call Vertex AI through the
+gateway, the factory moves a run on a Gemini alias to OpenHands and says so in the room. The choice
+lives in `tooling/base/agent-factory/resources/factory.yaml`: `workflows` for the models,
+`defaults.harness` for the harness.
 
 ## Budgets on every model call {#budgets}
 

@@ -13,6 +13,27 @@ spec:
     stepUp: ask
     planGate: ask
   checks: {egress: [golang]}
+  routines:
+    - name: ci-optimize
+      mode: propose
+      cron: "30 5 * * 1"
+      probeWorkflow: probe-ci-audit.yaml
+      maxCostUSD: 1.5
+    - name: tests-coverage-gaps
+      mode: draft
+      cron: "30 4 * * 1"
+      probeWorkflow: probe-coverage-gaps.yaml
+      maxCostUSD: 2
+    - name: vuln-triage
+      mode: draft
+      cron: "0 4 * * *"
+      probeWorkflow: probe-vuln-triage.yaml
+      maxCostUSD: 2
+    - name: dead-code
+      mode: draft
+      cron: "45 4 * * 1"
+      probeWorkflow: probe-deadcode.yaml
+      maxCostUSD: 1.5
   merge:
     requiredChecks: [check, analyze, harness-test]
     verifyChecks: [check, analyze, harness-test]

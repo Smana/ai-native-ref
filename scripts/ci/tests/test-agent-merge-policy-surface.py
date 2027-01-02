@@ -5,14 +5,15 @@
 - One policy-management stage: the factory's values and every broker config set
   `policyManagement.stage: manage` and none of the six switches it replaces.
 - `mergeDefaults`: `gateStatus: true`, `policyBot: false`, and `maxPerDay` (never `autoMergesPerDay`).
-- The chart's four-policy catalog (`mergePolicies.catalog.enabled: true`, `exclude: [deps-patch]`)
-  supplies `docs-links`, `revert` and `docs`; `deps-patch` stays in `resources/` with its six
-  `protectedFiles`, `monitor.flux` and `evidence: low`. No file in `resources/` duplicates a
-  non-excluded catalog policy, and the seven empty policies (`docs-links`, `revert`, `docs`,
-  `dashboards`, `scripts`, `tests`, `review`) are deleted from `resources/`.
-- Only `alert-rules` and `tested-fix` set `requires`, each with `plan` and `tests` (a test contract is
-  their correctness signal). No `MergePolicy` sets a workflow field (`harness`, `harnessAllowed`,
-  `escalation`, `testFirst`, `checks`).
+- The chart's five-policy catalog (`mergePolicies.catalog.enabled: true`,
+  `exclude: [deps-patch, deps-minor]`) supplies `docs-links`, `docs`, and `observability-rules`;
+  `deps-patch` stays in `resources/` with its `protectedFiles`, `monitor.flux`, and `evidence: low`,
+  and `deps-minor` stays in `resources/` with its rendered proof and `protectedFiles`. No file in
+  `resources/` duplicates a non-excluded catalog policy, and the seven empty policies (`docs-links`,
+  `revert`, `docs`, `dashboards`, `scripts`, `tests`, `review`) are deleted from `resources/`.
+- Only `alert-rules`, `tested-fix`, and `observability-rules` set `requires`, each with `plan` and
+  `tests` (and `review` for `tested-fix` and `observability-rules`). No `MergePolicy` sets a
+  workflow field (`harness`, `harnessAllowed`, `escalation`, `testFirst`, `checks`).
 - A policy that requires `tests` can hold one: every repository that binds it declares
   `merge.contractCheck`, and the policy does not set `modifyOnly`, which refuses an added test file.
 - No binding uses `mode: "off"` or `mode: "disabled"` or names a deleted empty policy; every binding
@@ -95,10 +96,10 @@ for cfg in sorted(ROOT.glob("infrastructure/*/room-broker/config.yaml")):
 
 check("maku-factory.enabled renders the controller and its catalog", vals.get("enabled") is True)
 cat_cfg = (all_vals.get("mergePolicies") or {}).get("catalog") or {}
-check("mergePolicies.catalog: enabled is true and exclude is [deps-patch]",
-      cat_cfg.get("enabled") is True and cat_cfg.get("exclude") == ["deps-patch"])
+check("mergePolicies.catalog: enabled is true and exclude is [deps-patch, deps-minor, observability-rules]",
+      cat_cfg.get("enabled") is True and cat_cfg.get("exclude") == ["deps-patch", "deps-minor", "observability-rules"])
 cat = chart_catalog()
-check("chart_catalog(): renders docs-links and docs (Maku v0.53.x dropped revert for merge.autoRevert)",
+check("chart_catalog(): renders docs-links and docs",
       set(cat) == {"docs-links", "docs"})
 
 res_dir = ROOT / "tooling/base/agent-factory/resources"
@@ -130,7 +131,11 @@ def over(spec):
 
 
 # The policies whose signal is a test contract, and the stages each asks for.
-REQUIRES = {"alert-rules": ["plan", "tests"], "tested-fix": ["plan", "tests", "review"]}
+REQUIRES = {
+    "alert-rules": ["plan", "tests"],
+    "tested-fix": ["plan", "tests", "review"],
+    "observability-rules": ["plan", "tests", "review"],
+}
 
 all_policies = policies(docs)
 for name, spec in all_policies.items():

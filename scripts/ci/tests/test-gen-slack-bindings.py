@@ -173,7 +173,7 @@ def check_two_channels_render_in_their_orders():
         check(f"{sponsored}: the sponsored repositories are the sorted union",
               values["maku-factory"]["config"]["api"]["sponsored"][0]["repositories"] == union)
         hooks = {w["name"]: w for w in yaml.safe_load((root / broker).read_text())["webhooks"]}
-        check(f"{broker}: the repositories are the sorted union", hooks["slack-app"]["repositories"] == union)
+        check(f"{broker}: the repositories are the wildcard [\"*\"]", hooks["slack-app"]["repositories"] == ["*"])
         check(f"{broker}: the events are the notify union in declaration order, then ALWAYS_SUBSCRIBED",
               hooks["slack-app"]["events"]
               == ["room.merged", "room.pr_opened", "room.ended", "room.approval_closed", "room.reverted",

@@ -30,7 +30,7 @@
 - from: /docs/use/guide/terminal-and-coding-agent/
   to: https://maku.build/docs/use/interfaces/coding-agents/
 - from: /docs/use/guide/multi-repository/
-  to: https://maku.build/docs/use/repositories/multi-repository/
+  to: https://maku.build/docs/use/repositories/projects/
 - from: /docs/use/guide/when-things-go-wrong/
   to: https://maku.build/docs/use/workflow/when-things-go-wrong/
 - from: /docs/use/guide/merge-policies/

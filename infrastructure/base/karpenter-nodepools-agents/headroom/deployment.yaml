@@ -43,7 +43,7 @@ spec:
       # containers use the run images, so the kubelet pre-pulls what an R3 run pulls.
       initContainers:
         - name: harness-admission
-          image: ghcr.io/smana/maku-harness:v0.68.0-rc.5@sha256:19861e5e93d47799be4ae560ee9f01c226fa612d07ed9ec5e12f73e36af0547a
+          image: ghcr.io/smana/maku-harness:v0.68.0@sha256:d8558769c223c693f86e4eede15eefcc05038f0de744b76bd91c2ceded6f97aa
           restartPolicy: Always
           command: ["tini", "--", "python3", "-c"]
           args:
@@ -80,7 +80,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
         - name: room-bridge
-          image: ghcr.io/smana/maku-bridge:v0.68.0-rc.5@sha256:2c136ce84e2173175271bf74505910c6b82b9855caba0bfdc897381ed824ee00
+          image: ghcr.io/smana/maku-bridge:v0.68.0@sha256:d6863427528f3be0f05591aaa1016d41843fb219db9ddee7905ca3634eb1341c
           args: ["gate"]
           resources:
             requests: {cpu: 10m, memory: 16Mi}
@@ -90,7 +90,7 @@ spec:
         # The browser sidecar's image (harness screenshots): pulled here so an opted-in run does
         # not pay it. Its gate and browser never start: the container only sleeps.
         - name: browser
-          image: ghcr.io/smana/maku-browser:v0.68.0-rc.5@sha256:56b74cd3e6f57b3b27111c25dbaf26532c69b58a9f1318633afbd6e620c7d4cd
+          image: ghcr.io/smana/maku-browser:v0.68.0@sha256:cd032d31851ecad1dc636b3b32daa1f39027eab39c16a6b3e8b593260d279888
           command: ["sleep", "infinity"]
           readinessProbe:
             exec: {command: ["true"]}
@@ -103,7 +103,7 @@ spec:
             limits: {cpu: 50m, memory: 32Mi}
           securityContext: *container-security
         - name: harness
-          image: ghcr.io/smana/maku-harness:v0.68.0-rc.5@sha256:19861e5e93d47799be4ae560ee9f01c226fa612d07ed9ec5e12f73e36af0547a
+          image: ghcr.io/smana/maku-harness:v0.68.0@sha256:d8558769c223c693f86e4eede15eefcc05038f0de744b76bd91c2ceded6f97aa
           command: ["tini", "--", "sleep", "infinity"]
           readinessProbe:
             exec: {command: ["true"]}

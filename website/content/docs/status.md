@@ -6,7 +6,7 @@ linkTitle: Status
 weight: 60
 description: "Active reference cluster, pinned Maku release, served repositories, deployed capabilities, known limitations, and roadmap."
 activeCluster: gcp-0
-lastVerified: 2026-12-29
+lastVerified: 2027-01-02
 ---
 
 This page tracks the **reference deployment** on [Cloud Native Reference](https://cnref.ogenki.io/):
@@ -25,7 +25,7 @@ For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]
 | **Pinned Maku release** | Maku `{{< maku-version >}}` |
 | **Default sandbox runtime** | Agent Substrate (`gVisor` + `microvm`) with default-deny Cilium egress |
 | **Default harness** | OpenCode; OpenHands for tasks labelled `harness:openhands` and for Gemini aliases |
-| **Default models** | `agent-default`: Z.ai GLM-5.4 (public), Claude Opus 5.5 (internal); `gemini-standard` (Gemini 4 Neon) for scoper and reviewers |
+| **Default models** | `agent-default`: Z.ai GLM-5.4 (public), Claude Opus 5.5 (internal), including scoper (`frontier` tier); `gemini-standard` (Gemini 4 Neon) for Reviewer and Security reviewer |
 | **Model providers** | Public: Z.ai, Moonshot Kimi, Mistral, Vertex AI Gemini (keyless on both clouds). Internal: Anthropic API |
 
 ### Served repositories {#repositories}
@@ -38,7 +38,7 @@ For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]
 | `Smana/runlore-kb` | GitHub only | `kb-gaps` (`pr`, weekly) |
 | `Smana/image-gallery` | `golang`; loopback Postgres sidecar | — |
 | `Smana/maku-agent-ready-demo` | `npm`, `node`, `maven`; `medium` runtime | — |
-| `Smana/maku` | `golang` | — |
+| `Smana/maku` | `golang` | `ci-optimize` (`propose`, weekly), `tests-coverage-gaps` (`draft`, weekly), `vuln-triage` (`draft`, daily), `dead-code` (`draft`, weekly) |
 | `Smana/headlamp-crossplane-trace` | `npm`, `node`; `medium` runtime | Browser screenshots; `doc-drift` (`propose`, weekly) |
 
 ### Latest live validation {#latest-validation}
@@ -69,10 +69,10 @@ For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]
 
 | Capability | State | Notes |
 |---|---|---|
-| **GitHub intake & Projects** | Active | `factory/ready` tasks, `factory/project` multi-task projects (polled every 60 s), single-owner fence |
-| **Workflows & outcomes** | Active | `standard`, `careful`, `thorough`; `change`, `plan-first`, `review`, `report` |
-| **Rooms, CLI & MCP** | Active | Collaboration rooms on `maku-broker` (Web UI, `maku` CLI, direct `/mcp` endpoint) |
-| **Slack App** | Active | Events API with broker signature verification |
+| **GitHub intake & Projects** | Active | `factory/ready` tasks, single-owner fence, and executable multi-repo `factory/project` projects (polled every 60 s; step/blocker order, start/pause/stop with an approved USD cap, cross-repo release waits and handovers, single-handoff multi-repo plan approval, 20-repo cap) |
+| **Workflows & outcomes** | Active | `standard`, `careful`, `thorough` (selectable in `.github/maku.yaml` and listed on `/workflows`); `change`, `plan-first`, `review`, `report` |
+| **Rooms, CLI & MCP** | Active | Collaboration rooms on `maku-broker` (Web UI with `/workflows` and Suggestions, `maku` CLI, direct `/mcp` endpoint) |
+| **Slack App** | Active | Events API with broker signature verification, wildcard `["*"]` repository coverage, Team Rooms DM threads, and `@mention` pings |
 
 ### Model & Tool Gateways
 
@@ -86,9 +86,9 @@ For **Maku product maturity and its roadmap**, see [Maku › Status and roadmap]
 
 | Capability | State | Notes |
 |---|---|---|
-| **Merge policies** | Active | `maku/merge-gate` (`docs-links` live on `Smana/cloud-native-ref`; all other bindings in `shadow`) |
-| **Upkeep routines** | Active | Seven starter routines installed; per-repository bindings managed in Git |
-| **Repository lessons & skills** | Active | Lessons recalled into briefs; run skills validated with SkillSpector security scanning |
+| **Merge policies** | Active | `maku/merge-gate`: five-policy chart catalog (`docs-links` and `docs` enabled from chart; six custom `MergePolicy` CRs in `resources/`; `docs-links` live on `Smana/cloud-native-ref`, all other bindings in `shadow`) |
+| **Upkeep routines** | Active | Eleven starter routines installed (including `ci-optimize`, `tests-coverage-gaps`, `codegen-drift`, `vuln-triage`); per-repository bindings managed in Git |
+| **Taught rules, skills & recommendations** | Active | `AGENTS.md` rules proposed via `maku teach`, SkillSpector-scanned run skills, and repository Suggestions |
 
 ### Observability & Self-Hosted Serving {#serving-roadmap}
 

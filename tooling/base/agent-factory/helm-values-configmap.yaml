@@ -49,9 +49,9 @@ data:
       enabled: true
       image:
         repository: ghcr.io/smana/maku-factory
-        # maku v0.68.0-rc.2 the chart's appVersion.
+        # maku v0.68.0-rc.3 the chart's appVersion.
         # renovate: datasource=docker depName=ghcr.io/smana/maku-factory
-        tag: "v0.68.0-rc.2@sha256:68e55d476586ca50259030ea610e5929c553d169864d106de2428cb49fac4705"
+        tag: "v0.68.0-rc.3@sha256:6df7be055a0df743065cdff43eb80b690d89ee9906b92dbc9b967be41f5c9785"
       # Each custom role's brief (Factory.spec.roles, resources/factory.yaml), projected at
       # /etc/agent-factory/config/roles/<file>. A brief is text the role's run reads: no credential,
       # no host name.
@@ -202,13 +202,14 @@ data:
           throttleQuery: '_time:2m kubernetes.pod_namespace:"agent-gateway" AND kubernetes.pod_labels.gateway.networking.k8s.io/gateway-name:"model-gateway" | unpack_json | filter log.http.status:429 AND log.reason:RateLimit | stats by (log.x_ar_agent) count() hits'
         # Task spans (R46) to the trace collector's platform port (observability plan O20).
         tracing: {otlpEndpoint: agent-traces-collector.observability.svc.cluster.local:4317}
-    # The umbrella's three-policy catalog (merge policies review MR1, MR2; Maku v0.53.x dropped revert
-    # for merge.autoRevert): docs-links and docs come from the chart with maku.ogenki.io/catalog: "true";
-    # deps-patch stays in resources/ so it keeps its protectedFiles and its monitor.flux.
+    # The umbrella's five-policy catalog (merge policies review MR1, MR2, MR6): docs-links and docs
+    # come from the chart with maku.ogenki.io/catalog: "true"; deps-patch, deps-minor and
+    # observability-rules are excluded because this platform keeps its own deps-patch, deps-minor and
+    # alert-rules objects in resources/ with custom protectedFiles, rendered proof and monitor.flux.
     mergePolicies:
       catalog:
         enabled: true
-        exclude: [deps-patch]
+        exclude: [deps-patch, deps-minor, observability-rules]
     # The chart's factory default-deny is on by default since Maku v0.54.0; this platform keeps its own,
     # ../network-policy.yaml, a CiliumNetworkPolicy. The chart's admits the run API (:8082) from the
     # broker alone, so it would cut the tailnet gateway's run-request API and RunLore's POST /v1/tasks,

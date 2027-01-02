@@ -135,7 +135,7 @@ human:
     sponsored:
       - name: slack-app
         clientIDFile: /etc/room-broker/sponsored/slack-app-client-id
-        repositories: [Smana/ai-native-ref, Smana/cloud-native-ref, Smana/runlore, Smana/runlore-kb]
+        repositories: ["*"]
   # Native Slack v5 chat provider (hardened Events API: room-broker verifies every Slack signature).
   chat:
     providers:
@@ -156,7 +156,7 @@ webhooks:
     url: http://factory-slack-app.agent-system.svc.cluster.local:8081/webhooks
     events: [room.task_triaged, room.waiting_for_human, room.pr_opened, room.ended, room.merged, room.reverted, room.team_comment, project.updated]
     secretFile: /etc/room-broker/webhooks/slack-app/signing-key
-    repositories: [Smana/ai-native-ref, Smana/cloud-native-ref, Smana/runlore, Smana/runlore-kb]
+    repositories: ["*"]
     # One more than before room.approval_closed: a subscriber the emitter disabled stays disabled until
     # this changes (Maku docs/operations.md, "Disabled subscribers"). Hand-kept; the generator leaves it.
     generation: 1

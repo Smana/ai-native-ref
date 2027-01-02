@@ -4,7 +4,7 @@ linkTitle: Maku on CNR
 weight: 30
 diataxis: values
 description: "How ai-native-ref deploys Maku through the agent-platform Flux umbrella on Cloud Native Reference: the host seams it pins and the features it switches on."
-lastVerified: 2026-12-18
+lastVerified: 2027-01-02
 ---
 
 This repository runs [Maku](https://maku.build/) on [Cloud Native Reference](https://cnref.ogenki.io/)
@@ -32,13 +32,13 @@ The two gateways have their own page: [Model and tool gateways]({{< relref "/doc
 
 | Feature | Setting on this host | Maku guide |
 |---|---|---|
-| **Workflows** | `standard` by default, `careful` on step-up, `thorough` by label | [Workflows]({{< maku "concepts/factory/#the-shipped-workflows" >}}) |
+| **Workflows** | `standard` default (or `.github/maku.yaml`), `careful` step-up, `thorough` by label; `/workflows` page | [Workflows]({{< maku "concepts/factory/#the-shipped-workflows" >}}) |
 | **Outcomes** | A change, a plan first, a review, or findings only | [Core workflow]({{< maku "use/workflow/" >}}) |
-| **Merge policies** | The chart's catalog plus five custom classes; a binding starts in `shadow` | [Merge policies]({{< maku "use/automation/merge-policies/" >}}) |
-| **Upkeep routines** | The chart's seven starter routines, bound per repository in git | [Upkeep routines]({{< maku "use/automation/upkeep-routines/" >}}) |
-| **Projects** | An issue labelled `factory/project` becomes a project | [Projects]({{< maku "use/repositories/projects/" >}}) |
-| **Repository lessons** | Stored with the rooms, recalled into briefs | [Lessons]({{< maku "use/learning/lessons/" >}}) |
-| **Slack** | Events API; the broker verifies every signature | [Slack]({{< maku "use/interfaces/slack/" >}}) |
+| **Merge policies** | The chart's catalog plus six custom classes; a binding starts in `shadow` | [Merge policies]({{< maku "use/automation/merge-policies/" >}}) |
+| **Upkeep routines** | The chart's eleven starter routines, bound per repository in git | [Upkeep routines]({{< maku "use/automation/upkeep-routines/" >}}) |
+| **Projects** | `factory/project` issue or multi-repo handoff; runs by step and release up to an approved cap | [Projects]({{< maku "use/repositories/projects/" >}}) |
+| **Taught rules** | `AGENTS.md` rules proposed via `maku teach` | [Taught rules]({{< maku "use/learning/lessons/" >}}) |
+| **Slack** | Events API (broker-verified) across all served repos, with Team Rooms DM threads and `@mention` pings | [Slack]({{< maku "use/interfaces/slack/" >}}) |
 | **Single-owner fence** | `.github/maku.yaml` names the one acting cluster | [Day-2 operations]({{< relref "/docs/maku-deployment/day-2.md#switch-the-active-cluster" >}}) |
 
 Served repositories, `live` bindings and bound routines are on the
